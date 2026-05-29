@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkillForge — Suivi de Compétences</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #080b14;
+      --bg2: #0d1120;
+      --surface: rgba(255,255,255,0.04);
+      --surface2: rgba(255,255,255,0.07);
+      --border: rgba(255,255,255,0.08);
+      --text: #e2e8f0;
+      --muted: #7c8a9e;
+      --purple: #8b5cf6;
+      --purple-light: #a78bfa;
+      --cyan: #06b6d4;
+      --pink: #ec4899;
+      --orange: #f97316;
+      --green: #10b981;
+      --blue: #3b82f6;
+      --yellow: #eab308;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    /* Background blobs */
+    body::before {
+      content: '';
+      position: fixed; top: -20%; left: -10%;
+      width: 60vw; height: 60vw;
+      background: radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed; bottom: -20%; right: -10%;
+      width: 50vw; height: 50vw;
+      background: radial-gradient(circle, rgba(6,182,212,0.1) 0%, transparent 70%);
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ——— Layout ——— */
+    .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* ——— Header ——— */
+    header {
+      padding: 1rem 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8,11,20,0.8);
+      backdrop-filter: blur(20px);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .logo {
+      font-size: 1.4rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--purple-light), var(--cyan));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      letter-spacing: -0.5px;
+    }
+    .logo span { font-weight: 400; opacity: .6; }
+    nav { display: flex; gap: 0.25rem; }
+    .nav-btn {
+      background: none; border: none; color: var(--muted);
+      padding: 0.5rem 1.1rem; border-radius: 8px;
+      font-size: 0.9rem; cursor: pointer; transition: all .2s;
+      font-weight: 500;
+    }
+    .nav-btn:hover { color: var(--text); background: var(--surface2); }
+    .nav-btn.active {
+      color: var(--text);
+      background: linear-gradient(135deg, rgba(139,92,246,0.2), rgba(6,182,212,0.15));
+      border: 1px solid rgba(139,92,246,0.3);
+    }
+    .header-timer {
+      display: flex; align-items: center; gap: 0.7rem;
+      padding: 0.4rem 1rem; border-radius: 20px;
+      background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3);
+      font-size: 0.85rem; font-weight: 600; color: var(--green);
+      cursor: pointer; transition: all .2s;
+      display: none;
+    }
+    .header-timer.active { display: flex; }
+    .header-timer .dot { width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+
+    /* ——— Pages ——— */
+    .page { display: none; padding: 2rem; max-width: 1400px; margin: 0 auto; width: 100%; }
+    .page.active { display: block; }
+
+    /* ——— Stat cards ——— */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.25rem 1.5rem;
+      position: relative; overflow: hidden;
+      transition: transform .2s, border-color .2s;
+    }
+    .stat-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.15); }
+    .stat-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: var(--accent-color, linear-gradient(90deg, var(--purple), var(--cyan)));
+      border-radius: 16px 16px 0 0;
+    }
+    .stat-icon { font-size: 1.8rem; margin-bottom: 0.5rem; }
+    .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.3rem; }
+    .stat-value { font-size: 1.8rem; font-weight: 800; line-height: 1; }
+    .stat-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+
+    /* ——— Section titles ——— */
+    .section-title {
+      font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .section-title::after {
+      content: ''; flex: 1; height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+
+    /* ——— Active timer banner ——— */
+    #active-banner {
+      background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.08));
+      border: 1px solid rgba(16,185,129,0.25);
+      border-radius: 16px; padding: 1.25rem 1.5rem;
+      margin-bottom: 2rem; display: none;
+      align-items: center; justify-content: space-between;
+      gap: 1rem;
+    }
+    #active-banner.visible { display: flex; }
+    .banner-left { display: flex; align-items: center; gap: 1rem; }
+    .banner-icon { font-size: 2rem; }
+    .banner-info h3 { font-size: 1rem; font-weight: 700; }
+    .banner-info p { font-size: 0.8rem; color: var(--muted); }
+    .banner-time {
+      font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums;
+      background: linear-gradient(135deg, var(--green), var(--cyan));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .banner-actions { display: flex; gap: 0.5rem; }
+
+    /* ——— Skill Cards ——— */
+    .skills-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
+    .search-bar {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.5rem 1rem;
+      color: var(--text); font-size: 0.9rem; width: 220px;
+      outline: none; transition: border-color .2s;
+    }
+    .search-bar:focus { border-color: var(--purple); }
+    .search-bar::placeholder { color: var(--muted); }
+
+    .skills-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
+    .skill-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 1.5rem;
+      position: relative; overflow: hidden;
+      transition: transform .25s, box-shadow .25s, border-color .25s;
+      cursor: default;
+    }
+    .skill-card:hover { transform: translateY(-3px); box-shadow: 0 8px 40px rgba(0,0,0,0.4); border-color: rgba(255,255,255,0.14); }
+    .skill-card.running { border-color: rgba(16,185,129,0.4); box-shadow: 0 0 0 2px rgba(16,185,129,0.1); }
+    .skill-glow {
+      position: absolute; top: -30px; right: -30px;
+      width: 120px; height: 120px; border-radius: 50%;
+      opacity: 0.15; filter: blur(30px);
+    }
+    .skill-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1rem; }
+    .skill-icon-wrap {
+      width: 50px; height: 50px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.6rem;
+    }
+    .skill-menu-btn {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; padding: 4px; border-radius: 6px; font-size: 1rem;
+      transition: color .2s, background .2s;
+    }
+    .skill-menu-btn:hover { color: var(--text); background: var(--surface2); }
+    .skill-name { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.2rem; }
+    .skill-category { font-size: 0.75rem; color: var(--muted); }
+
+    .level-badge {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.2rem 0.7rem; border-radius: 20px;
+      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; margin: 0.6rem 0;
+    }
+    .skill-time-row { display: flex; justify-content: space-between; align-items: center; margin: 0.75rem 0 0.5rem; }
+    .skill-total-time { font-size: 1.3rem; font-weight: 800; }
+    .skill-xp { font-size: 0.78rem; color: var(--muted); }
+
+    .progress-bar-wrap { margin: 0.4rem 0 1rem; }
+    .progress-bar-track { background: rgba(255,255,255,0.07); border-radius: 6px; height: 7px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(0.4,0,0.2,1); }
+    .progress-label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; }
+
+    .skill-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    .btn {
+      border: none; border-radius: 10px; padding: 0.5rem 1rem;
+      font-size: 0.85rem; font-weight: 600; cursor: pointer;
+      transition: all .2s; display: flex; align-items: center; gap: 0.4rem;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--purple), #6d28d9); color: #fff; }
+    .btn-primary:hover { transform: scale(1.03); box-shadow: 0 4px 20px rgba(139,92,246,0.4); }
+    .btn-success { background: linear-gradient(135deg, var(--green), #059669); color: #fff; }
+    .btn-success:hover { transform: scale(1.03); box-shadow: 0 4px 20px rgba(16,185,129,0.4); }
+    .btn-danger { background: rgba(239,68,68,0.12); color: var(--red); border: 1px solid rgba(239,68,68,0.2); }
+    .btn-danger:hover { background: rgba(239,68,68,0.2); }
+    .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+    .btn-stop { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.25); }
+    .btn-stop:hover { background: rgba(239,68,68,0.25); }
+    .btn-full { flex: 1; justify-content: center; }
+
+    /* ——— Add Skill Card ——— */
+    .add-skill-card {
+      background: var(--surface); border: 2px dashed var(--border);
+      border-radius: 20px; padding: 2rem;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.75rem; cursor: pointer; transition: all .25s; min-height: 200px;
+    }
+    .add-skill-card:hover { border-color: var(--purple); background: rgba(139,92,246,0.05); }
+    .add-skill-card .plus { font-size: 2rem; color: var(--muted); transition: color .2s; }
+    .add-skill-card:hover .plus { color: var(--purple-light); }
+    .add-skill-card p { color: var(--muted); font-size: 0.9rem; }
+
+    /* ——— Charts ——— */
+    .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; margin-bottom: 2rem; }
+    .chart-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 1.5rem;
+    }
+    .chart-title { font-size: 0.9rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 1rem; }
+    .chart-wrap { position: relative; }
+
+    /* ——— Leaderboard / Top skills ——— */
+    .leaderboard-row {
+      display: flex; align-items: center; gap: 1rem;
+      padding: 0.75rem 0; border-bottom: 1px solid var(--border);
+    }
+    .leaderboard-row:last-child { border-bottom: none; }
+    .lb-rank { font-size: 1rem; font-weight: 900; color: var(--muted); min-width: 24px; }
+    .lb-rank.gold { color: var(--yellow); }
+    .lb-rank.silver { color: #94a3b8; }
+    .lb-rank.bronze { color: #b45309; }
+    .lb-icon { font-size: 1.4rem; }
+    .lb-info { flex: 1; }
+    .lb-name { font-size: 0.9rem; font-weight: 600; }
+    .lb-time { font-size: 0.78rem; color: var(--muted); }
+    .lb-bar-wrap { width: 100px; }
+    .lb-bar-track { background: rgba(255,255,255,0.07); border-radius: 4px; height: 5px; }
+    .lb-bar-fill { height: 100%; border-radius: 4px; }
+
+    /* ——— Sessions ——— */
+    .sessions-list { max-height: 280px; overflow-y: auto; }
+    .sessions-list::-webkit-scrollbar { width: 4px; }
+    .sessions-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .session-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.6rem 0; border-bottom: 1px solid var(--border); font-size: 0.85rem;
+    }
+    .session-row:last-child { border-bottom: none; }
+    .session-skill { display: flex; align-items: center; gap: 0.5rem; }
+    .session-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .session-time { color: var(--muted); font-size: 0.78rem; }
+    .session-dur { font-weight: 600; }
+
+    /* ——— Modal ——— */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(8px); z-index: 1000;
+      display: none; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #111827; border: 1px solid var(--border);
+      border-radius: 24px; padding: 2rem; width: 100%; max-width: 480px;
+      box-shadow: 0 25px 80px rgba(0,0,0,0.6);
+      animation: modalIn .25s cubic-bezier(0.4,0,0.2,1);
+    }
+    @keyframes modalIn { from { transform: scale(0.95) translateY(10px); opacity:0; } to { transform: scale(1) translateY(0); opacity:1; } }
+    .modal h2 { font-size: 1.3rem; font-weight: 800; margin-bottom: 1.5rem; }
+    .form-group { margin-bottom: 1.1rem; }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 0.4rem; text-transform: uppercase; letter-spacing: .04em; }
+    input[type=text], select, textarea {
+      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.65rem 0.9rem; color: var(--text); font-size: 0.9rem;
+      outline: none; transition: border-color .2s;
+    }
+    input[type=text]:focus, select:focus { border-color: var(--purple); }
+    select option { background: #1a1f2e; }
+    .color-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .color-swatch {
+      width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
+      border: 2px solid transparent; transition: border-color .15s, transform .15s;
+    }
+    .color-swatch:hover { transform: scale(1.15); }
+    .color-swatch.selected { border-color: #fff; }
+    .emoji-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .emoji-btn {
+      width: 36px; height: 36px; border-radius: 8px; border: 2px solid transparent;
+      background: var(--surface2); cursor: pointer; font-size: 1.1rem;
+      transition: border-color .15s, background .15s;
+    }
+    .emoji-btn:hover { background: rgba(255,255,255,0.1); }
+    .emoji-btn.selected { border-color: var(--purple); background: rgba(139,92,246,0.2); }
+    .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
+
+    /* ——— Toast ——— */
+    #toast {
+      position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: #1e293b; border: 1px solid var(--border); border-radius: 12px;
+      padding: 0.8rem 1.4rem; font-size: 0.9rem; font-weight: 500;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5); z-index: 9999;
+      transition: transform .35s cubic-bezier(0.4,0,0.2,1), opacity .35s;
+      opacity: 0; max-width: 320px; text-align: center;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* ——— Skill detail / context menu ——— */
+    .ctx-menu {
+      position: absolute; background: #1a1f2e; border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; z-index: 200;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5); min-width: 160px;
+      display: none;
+    }
+    .ctx-menu.open { display: block; }
+    .ctx-item {
+      padding: 0.65rem 1rem; font-size: 0.85rem; cursor: pointer;
+      display: flex; align-items: center; gap: 0.5rem; transition: background .15s;
+    }
+    .ctx-item:hover { background: var(--surface2); }
+    .ctx-item.danger { color: var(--red); }
+
+    /* ——— Responsive ——— */
+    @media (max-width: 640px) {
+      header { padding: 0.75rem 1rem; }
+      .page { padding: 1rem; }
+      .nav-btn { padding: 0.4rem 0.65rem; font-size: 0.82rem; }
+      .banner-time { font-size: 1.5rem; }
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ——— Level colors ——— */
+    .lvl-0 { background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid rgba(100,116,139,0.3); }
+    .lvl-1 { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
+    .lvl-2 { background: rgba(6,182,212,0.15); color: #22d3ee; border: 1px solid rgba(6,182,212,0.3); }
+    .lvl-3 { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
+    .lvl-4 { background: rgba(139,92,246,0.15); color: #a78bfa; border: 1px solid rgba(139,92,246,0.3); }
+    .lvl-5 { background: rgba(236,72,153,0.15); color: #f472b6; border: 1px solid rgba(236,72,153,0.3); }
+    .lvl-6 { background: rgba(249,115,22,0.15); color: #fb923c; border: 1px solid rgba(249,115,22,0.3); }
+    .lvl-7 { background: rgba(234,179,8,0.15); color: #facc15; border: 1px solid rgba(234,179,8,0.3); }
+    .lvl-8 { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+    .lvl-9 { background: linear-gradient(135deg,rgba(139,92,246,0.25),rgba(6,182,212,0.25)); color: #e0e7ff; border: 1px solid rgba(139,92,246,0.5); }
+
+    .empty-state { text-align: center; padding: 3rem; color: var(--muted); }
+    .empty-state .big { font-size: 3rem; margin-bottom: 1rem; }
+    .empty-state p { max-width: 300px; margin: 0 auto; line-height: 1.6; }
+
+    /* Scrollbar global */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ——— Header ——— -->
+  <header>
+    <div class="logo">Skill<span>Forge</span></div>
+    <nav>
+      <button class="nav-btn active" onclick="showPage('dashboard')">📊 Dashboard</button>
+      <button class="nav-btn" onclick="showPage('skills')">🎯 Compétences</button>
+      <button class="nav-btn" onclick="showPage('stats')">📈 Statistiques</button>
+    </nav>
+    <div class="header-timer" id="header-timer" onclick="showPage('dashboard')">
+      <div class="dot"></div>
+      <span id="header-timer-label">—</span>
+      <span id="header-timer-time">00:00</span>
+    </div>
+  </header>
+
+  <!-- ——— DASHBOARD ——— -->
+  <div class="page active" id="page-dashboard">
+    <!-- Top stats -->
+    <div class="stats-grid" id="dash-stats"></div>
+
+    <!-- Active timer banner -->
+    <div id="active-banner">
+      <div class="banner-left">
+        <div class="banner-icon" id="banner-icon">—</div>
+        <div class="banner-info">
+          <h3 id="banner-name">—</h3>
+          <p>Session en cours · démarrée à <span id="banner-start">—</span></p>
+        </div>
+      </div>
+      <div class="banner-time" id="banner-time">00:00:00</div>
+      <div class="banner-actions">
+        <button class="btn btn-stop" onclick="stopTimer()">⏹ Arrêter</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;" class="dash-bottom">
+      <!-- Top skills -->
+      <div class="chart-card">
+        <div class="chart-title">🏆 Top Compétences</div>
+        <div id="top-skills-list"></div>
+      </div>
+      <!-- Recent sessions -->
+      <div class="chart-card">
+        <div class="chart-title">🕐 Sessions Récentes</div>
+        <div class="sessions-list" id="recent-sessions"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ——— SKILLS ——— -->
+  <div class="page" id="page-skills">
+    <div class="skills-header">
+      <h1 style="font-size:1.5rem;font-weight:800;">Mes Compétences</h1>
+      <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+        <input type="text" class="search-bar" id="search-input" placeholder="🔍 Rechercher..." oninput="renderSkills()" />
+        <button class="btn btn-primary" onclick="openAddModal()">+ Ajouter</button>
+      </div>
+    </div>
+    <div class="skills-grid" id="skills-grid"></div>
+  </div>
+
+  <!-- ——— STATISTICS ——— -->
+  <div class="page" id="page-stats">
+    <h1 style="font-size:1.5rem;font-weight:800;margin-bottom:1.5rem;">Statistiques</h1>
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">🍩 Répartition du temps</div>
+        <div class="chart-wrap" style="max-height:280px;display:flex;align-items:center;justify-content:center;">
+          <canvas id="chart-donut" style="max-height:260px;"></canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">📅 Activité des 7 derniers jours</div>
+        <div class="chart-wrap"><canvas id="chart-week"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">🎓 Distribution des niveaux</div>
+        <div class="chart-wrap"><canvas id="chart-levels"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">📊 Temps par compétence</div>
+        <div class="chart-wrap"><canvas id="chart-bar"></canvas></div>
+      </div>
+    </div>
+
+    <div class="section-title">📋 Détail par Compétence</div>
+    <div id="stats-detail-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;"></div>
+  </div>
+
+</div><!-- /.app -->
+
+<!-- ——— Add/Edit Skill Modal ——— -->
+<div class="modal-overlay" id="skill-modal">
+  <div class="modal">
+    <h2 id="modal-title">✨ Nouvelle Compétence</h2>
+    <div class="form-group">
+      <label>Nom</label>
+      <input type="text" id="skill-name-input" placeholder="ex: Guitare, Python, Dessin..." />
+    </div>
+    <div class="form-group">
+      <label>Catégorie</label>
+      <input type="text" id="skill-cat-input" placeholder="ex: Musique, Tech, Art..." />
+    </div>
+    <div class="form-group">
+      <label>Icône</label>
+      <div class="emoji-row" id="emoji-row"></div>
+    </div>
+    <div class="form-group">
+      <label>Couleur</label>
+      <div class="color-row" id="color-row"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-full" onclick="closeModal()">Annuler</button>
+      <button class="btn btn-primary btn-full" onclick="saveSkill()" id="save-btn">Créer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ——— Context menu ——— -->
+<div class="ctx-menu" id="ctx-menu">
+  <div class="ctx-item" onclick="ctxAction('detail')">📊 Détails</div>
+  <div class="ctx-item" onclick="ctxAction('edit')">✏️ Modifier</div>
+  <div class="ctx-item danger" onclick="ctxAction('delete')">🗑 Supprimer</div>
+</div>
+
+<!-- ——— Toast ——— -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  DATA MODEL
+// ═══════════════════════════════════════════════════
+
+const LEVELS = [
+  { name: 'Débutant',     icon: '🌱', minH: 0,     maxH: 10,    cls: 'lvl-0' },
+  { name: 'Novice',       icon: '🔰', minH: 10,    maxH: 50,    cls: 'lvl-1' },
+  { name: 'Apprenti',     icon: '📚', minH: 50,    maxH: 100,   cls: 'lvl-2' },
+  { name: 'Intermédiaire',icon: '⚡', minH: 100,   maxH: 250,   cls: 'lvl-3' },
+  { name: 'Avancé',       icon: '🔥', minH: 250,   maxH: 500,   cls: 'lvl-4' },
+  { name: 'Expert',       icon: '💎', minH: 500,   maxH: 1000,  cls: 'lvl-5' },
+  { name: 'Maître',       icon: '🏆', minH: 1000,  maxH: 2500,  cls: 'lvl-6' },
+  { name: 'Grand Maître', icon: '👑', minH: 2500,  maxH: 5000,  cls: 'lvl-7' },
+  { name: 'Légende',      icon: '⭐', minH: 5000,  maxH: 10000, cls: 'lvl-8' },
+  { name: 'Virtuose',     icon: '🌟', minH: 10000, maxH: Infinity, cls: 'lvl-9' },
+];
+
+const SKILL_COLORS = ['#8b5cf6','#06b6d4','#ec4899','#f97316','#10b981','#3b82f6','#eab308','#ef4444','#a855f7','#14b8a6'];
+const SKILL_EMOJIS = ['🎸','🎹','🎨','💻','📷','⚽','🏋️','🧠','✍️','🎤','🎬','📐','🔬','🌐','🎯','🍳','🎻','🎮','📖','🧘'];
+
+let state = loadState();
+let timerInterval = null;
+let activeSkillId = null;
+let sessionStart = null;
+let elapsed = 0;
+let ctxSkillId = null;
+let editingId = null;
+let selectedColor = SKILL_COLORS[0];
+let selectedEmoji = SKILL_EMOJIS[0];
+let chartDonut = null, chartWeek = null, chartLevels = null, chartBar = null;
+
+// ═══════════════════════════════════════════════════
+//  PERSISTENCE
+// ═══════════════════════════════════════════════════
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem('skillforge_v2');
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { skills: [] };
+}
+
+function saveState() {
+  localStorage.setItem('skillforge_v2', JSON.stringify(state));
+}
+
+// ═══════════════════════════════════════════════════
+//  LEVEL HELPERS
+// ═══════════════════════════════════════════════════
+
+function getLevel(seconds) {
+  const hours = seconds / 3600;
+  for (let i = LEVELS.length - 1; i >= 0; i--) {
+    if (hours >= LEVELS[i].minH) return { ...LEVELS[i], index: i };
+  }
+  return { ...LEVELS[0], index: 0 };
+}
+
+function getLevelProgress(seconds) {
+  const hours = seconds / 3600;
+  const lvl = getLevel(seconds);
+  if (lvl.maxH === Infinity) return 100;
+  const range = lvl.maxH - lvl.minH;
+  const done = hours - lvl.minH;
+  return Math.min(100, (done / range) * 100);
+}
+
+function formatTime(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}h ${m.toString().padStart(2,'0')}m`;
+  return `${m}m ${s.toString().padStart(2,'0')}s`;
+}
+
+function formatTimeLong(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function formatTimerShort(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function totalAllSeconds() {
+  return state.skills.reduce((a, sk) => a + (sk.totalSeconds || 0), 0);
+}
+
+function todaySeconds() {
+  const today = new Date().toDateString();
+  return state.skills.reduce((a, sk) => {
+    return a + (sk.sessions || []).filter(s => new Date(s.date).toDateString() === today)
+      .reduce((b, s) => b + s.duration, 0);
+  }, 0);
+}
+
+// ═══════════════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════════════
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  const btns = document.querySelectorAll('.nav-btn');
+  const map = { dashboard: 0, skills: 1, stats: 2 };
+  btns[map[id]]?.classList.add('active');
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'skills') renderSkills();
+  if (id === 'stats') renderStats();
+}
+
+// ═══════════════════════════════════════════════════
+//  TIMER
+// ═══════════════════════════════════════════════════
+
+function startTimer(skillId) {
+  if (activeSkillId) stopTimer();
+  activeSkillId = skillId;
+  sessionStart = new Date();
+  elapsed = 0;
+  timerInterval = setInterval(() => {
+    elapsed++;
+    updateTimerUI();
+  }, 1000);
+  updateTimerUI();
+  renderSkills();
+  renderDashboard();
+  showToast('⏱ Chrono démarré !');
+}
+
+function stopTimer() {
+  if (!activeSkillId) return;
+  clearInterval(timerInterval);
+  const skillId = activeSkillId;
+  const dur = elapsed;
+  activeSkillId = null;
+  sessionStart = null;
+  elapsed = 0;
+  document.getElementById('active-banner').classList.remove('visible');
+  document.getElementById('header-timer').classList.remove('active');
+
+  if (dur < 5) { renderSkills(); renderDashboard(); return; }
+
+  const sk = state.skills.find(s => s.id === skillId);
+  if (sk) {
+    sk.totalSeconds = (sk.totalSeconds || 0) + dur;
+    if (!sk.sessions) sk.sessions = [];
+    sk.sessions.unshift({ date: new Date().toISOString(), duration: dur });
+    if (sk.sessions.length > 200) sk.sessions = sk.sessions.slice(0, 200);
+    saveState();
+    showToast(`✅ +${formatTime(dur)} ajouté à ${sk.name}`);
+  }
+  renderSkills();
+  renderDashboard();
+}
+
+function updateTimerUI() {
+  const sk = state.skills.find(s => s.id === activeSkillId);
+  if (!sk) return;
+  const banner = document.getElementById('active-banner');
+  banner.classList.add('visible');
+  document.getElementById('banner-icon').textContent = sk.icon;
+  document.getElementById('banner-name').textContent = sk.name;
+  document.getElementById('banner-start').textContent = sessionStart
+    ? sessionStart.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—';
+  document.getElementById('banner-time').textContent = formatTimeLong(elapsed);
+
+  const ht = document.getElementById('header-timer');
+  ht.classList.add('active');
+  document.getElementById('header-timer-label').textContent = sk.icon + ' ' + sk.name;
+  document.getElementById('header-timer-time').textContent = formatTimerShort(elapsed);
+
+  // Update card timer live
+  const liveEl = document.getElementById('live-' + activeSkillId);
+  if (liveEl) liveEl.textContent = formatTimeLong(elapsed);
+}
+
+// ═══════════════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════════════
+
+function renderDashboard() {
+  const total = totalAllSeconds();
+  const today = todaySeconds();
+  const skillCount = state.skills.length;
+  const maxSk = state.skills.reduce((a, b) => (b.totalSeconds||0) > (a.totalSeconds||0) ? b : a, { totalSeconds: 0, name: '—', icon: '?' });
+
+  document.getElementById('dash-stats').innerHTML = `
+    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#8b5cf6,#06b6d4)">
+      <div class="stat-icon">⏱</div>
+      <div class="stat-label">Temps total</div>
+      <div class="stat-value" style="background:linear-gradient(135deg,#a78bfa,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+        ${formatHoursShort(total)}</div>
+      <div class="stat-sub">${skillCount} compétence${skillCount>1?'s':''} suivie${skillCount>1?'s':''}</div>
+    </div>
+    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#10b981,#06b6d4)">
+      <div class="stat-icon">📅</div>
+      <div class="stat-label">Aujourd'hui</div>
+      <div class="stat-value" style="background:linear-gradient(135deg,#34d399,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+        ${formatHoursShort(today)}</div>
+      <div class="stat-sub">${today > 0 ? 'Continue comme ça !' : 'Aucune session aujourd\'hui'}</div>
+    </div>
+    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#f97316,#eab308)">
+      <div class="stat-icon">🏆</div>
+      <div class="stat-label">Compétence principale</div>
+      <div class="stat-value" style="font-size:1.3rem;-webkit-text-fill-color:unset;">${maxSk.icon} ${maxSk.name === '—' ? '—' : maxSk.name}</div>
+      <div class="stat-sub">${maxSk.totalSeconds > 0 ? formatHoursShort(maxSk.totalSeconds) : 'Ajoute des compétences'}</div>
+    </div>
+    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#ec4899,#8b5cf6)">
+      <div class="stat-icon">🎯</div>
+      <div class="stat-label">Vers l'expertise</div>
+      <div class="stat-value" style="background:linear-gradient(135deg,#f472b6,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+        ${pctTo10k(total)}%</div>
+      <div class="stat-sub">des 10 000 heures globales</div>
+    </div>
+  `;
+
+  // Top skills
+  const sorted = [...state.skills].sort((a,b)=>(b.totalSeconds||0)-(a.totalSeconds||0)).slice(0,6);
+  const maxTime = sorted[0]?.totalSeconds || 1;
+  const container = document.getElementById('top-skills-list');
+  if (sorted.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="big">🎯</div><p>Ajoute ta première compétence pour commencer !</p></div>';
+  } else {
+    container.innerHTML = sorted.map((sk, i) => {
+      const lvl = getLevel(sk.totalSeconds || 0);
+      const pct = ((sk.totalSeconds||0) / maxTime * 100).toFixed(0);
+      const rankCls = i===0?'gold':i===1?'silver':i===2?'bronze':'';
+      return `<div class="leaderboard-row">
+        <div class="lb-rank ${rankCls}">${i+1}</div>
+        <div class="lb-icon">${sk.icon}</div>
+        <div class="lb-info">
+          <div class="lb-name">${sk.name}</div>
+          <div class="lb-time">${lvl.icon} ${lvl.name} · ${formatTime(sk.totalSeconds||0)}</div>
+        </div>
+        <div class="lb-bar-wrap">
+          <div class="lb-bar-track"><div class="lb-bar-fill" style="width:${pct}%;background:${sk.color};"></div></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Recent sessions
+  const sessions = [];
+  state.skills.forEach(sk => {
+    (sk.sessions||[]).forEach(s => sessions.push({ ...s, skillName: sk.name, icon: sk.icon, color: sk.color }));
+  });
+  sessions.sort((a,b) => new Date(b.date) - new Date(a.date));
+  const recentEl = document.getElementById('recent-sessions');
+  if (sessions.length === 0) {
+    recentEl.innerHTML = '<div class="empty-state" style="padding:1.5rem"><p>Aucune session enregistrée</p></div>';
+  } else {
+    recentEl.innerHTML = sessions.slice(0,12).map(s => {
+      const d = new Date(s.date);
+      const label = isToday(d) ? `Aujourd'hui ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}` : formatDateShort(d);
+      return `<div class="session-row">
+        <div class="session-skill">
+          <div class="session-dot" style="background:${s.color}"></div>
+          <span>${s.icon} ${s.skillName}</span>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+          <span class="session-dur">${formatTime(s.duration)}</span>
+          <span class="session-time">${label}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function formatHoursShort(seconds) {
+  const h = seconds / 3600;
+  if (h >= 1000) return (h/1000).toFixed(1) + 'k h';
+  if (h >= 1) return h.toFixed(1) + ' h';
+  const m = Math.floor(seconds / 60);
+  return m + ' min';
+}
+
+function pctTo10k(seconds) {
+  return Math.min(100, (seconds / (10000 * 3600) * 100).toFixed(2));
+}
+
+function isToday(d) {
+  return d.toDateString() === new Date().toDateString();
+}
+
+function formatDateShort(d) {
+  return d.toLocaleDateString('fr-FR', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+// ═══════════════════════════════════════════════════
+//  SKILLS PAGE
+// ═══════════════════════════════════════════════════
+
+function renderSkills() {
+  const q = (document.getElementById('search-input')?.value || '').toLowerCase();
+  const grid = document.getElementById('skills-grid');
+  const filtered = state.skills.filter(sk =>
+    sk.name.toLowerCase().includes(q) || (sk.category||'').toLowerCase().includes(q)
+  );
+
+  let html = filtered.map(sk => buildSkillCard(sk)).join('');
+  html += `<div class="add-skill-card" onclick="openAddModal()">
+    <div class="plus">＋</div>
+    <p>Ajouter une compétence</p>
+  </div>`;
+  grid.innerHTML = html;
+}
+
+function buildSkillCard(sk) {
+  const running = activeSkillId === sk.id;
+  const lvl = getLevel(sk.totalSeconds || 0);
+  const pct = getLevelProgress(sk.totalSeconds || 0).toFixed(1);
+  const nextLvl = LEVELS[Math.min(lvl.index + 1, LEVELS.length - 1)];
+  const hoursToNext = lvl.maxH === Infinity ? null : (lvl.maxH - (sk.totalSeconds||0)/3600).toFixed(0);
+
+  return `
+  <div class="skill-card ${running ? 'running' : ''}" id="card-${sk.id}">
+    <div class="skill-glow" style="background:${sk.color}"></div>
+    <div class="skill-header">
+      <div class="skill-icon-wrap" style="background:${sk.color}22;border:1.5px solid ${sk.color}44">${sk.icon}</div>
+      <button class="skill-menu-btn" onclick="openCtxMenu(event,'${sk.id}')">⋮</button>
+    </div>
+    <div class="skill-name">${sk.name}</div>
+    ${sk.category ? `<div class="skill-category">${sk.category}</div>` : ''}
+
+    <div class="level-badge ${lvl.cls}">${lvl.icon} ${lvl.name}</div>
+
+    <div class="skill-time-row">
+      <div class="skill-total-time" style="color:${sk.color}">${formatHoursShort(sk.totalSeconds||0)}</div>
+      <div class="skill-xp">${(((sk.totalSeconds||0)/3600)).toFixed(1)}h / ${lvl.maxH===Infinity?'∞':lvl.maxH}h</div>
+    </div>
+
+    <div class="progress-bar-wrap">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${sk.color},${sk.color}bb)"></div>
+      </div>
+      <div class="progress-label">
+        <span>${lvl.name}</span>
+        <span>${hoursToNext ? hoursToNext + 'h → ' + nextLvl.name : '🌟 Virtuose'}</span>
+      </div>
+    </div>
+
+    ${running ? `
+    <div style="text-align:center;margin:0.5rem 0;padding:0.5rem;background:rgba(16,185,129,0.1);border-radius:10px;border:1px solid rgba(16,185,129,0.2);">
+      <div style="font-size:0.75rem;color:#34d399;font-weight:600;margin-bottom:2px;">EN COURS</div>
+      <div id="live-${sk.id}" style="font-size:1.4rem;font-weight:900;font-variant-numeric:tabular-nums;color:#34d399;">00:00:00</div>
+    </div>` : ''}
+
+    <div class="skill-actions">
+      ${running
+        ? `<button class="btn btn-stop btn-full" onclick="stopTimer()">⏹ Arrêter</button>`
+        : `<button class="btn btn-success btn-full" onclick="startTimer('${sk.id}')">▶ Démarrer</button>`
+      }
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════
+//  STATISTICS PAGE
+// ═══════════════════════════════════════════════════
+
+function renderStats() {
+  if (state.skills.length === 0) return;
+
+  const sorted = [...state.skills].sort((a,b)=>(b.totalSeconds||0)-(a.totalSeconds||0));
+
+  // Donut chart
+  const donutData = {
+    labels: sorted.map(s => s.icon + ' ' + s.name),
+    datasets: [{
+      data: sorted.map(s => Math.round((s.totalSeconds||0)/60)),
+      backgroundColor: sorted.map(s => s.color + 'cc'),
+      borderColor: sorted.map(s => s.color),
+      borderWidth: 2,
+      hoverOffset: 8,
+    }]
+  };
+  if (chartDonut) chartDonut.destroy();
+  chartDonut = new Chart(document.getElementById('chart-donut'), {
+    type: 'doughnut',
+    data: donutData,
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 12, padding: 12, font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => ` ${(ctx.parsed/60).toFixed(1)}h` } }
+      },
+      cutout: '65%',
+    }
+  });
+
+  // Weekly bar chart
+  const days = getLast7Days();
+  const dayLabels = days.map(d => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }));
+  const daySecs = days.map(d => {
+    const ds = d.toDateString();
+    return state.skills.reduce((a, sk) =>
+      a + (sk.sessions||[]).filter(s => new Date(s.date).toDateString() === ds)
+        .reduce((b, s) => b + s.duration, 0), 0) / 3600;
+  });
+  if (chartWeek) chartWeek.destroy();
+  chartWeek = new Chart(document.getElementById('chart-week'), {
+    type: 'bar',
+    data: {
+      labels: dayLabels,
+      datasets: [{
+        label: 'Heures',
+        data: daySecs.map(h => +h.toFixed(2)),
+        backgroundColor: daySecs.map(h => h > 0 ? 'rgba(139,92,246,0.7)' : 'rgba(255,255,255,0.05)'),
+        borderColor: daySecs.map(h => h > 0 ? '#8b5cf6' : 'transparent'),
+        borderWidth: 2, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } } },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } },
+          title: { display: true, text: 'Heures', color: '#7c8a9e', font: { size: 11 } } }
+      }
+    }
+  });
+
+  // Level distribution
+  const lvlCounts = Array(LEVELS.length).fill(0);
+  state.skills.forEach(sk => { const l = getLevel(sk.totalSeconds||0); lvlCounts[l.index]++; });
+  if (chartLevels) chartLevels.destroy();
+  chartLevels = new Chart(document.getElementById('chart-levels'), {
+    type: 'bar',
+    data: {
+      labels: LEVELS.map(l => l.icon + ' ' + l.name),
+      datasets: [{
+        label: 'Compétences',
+        data: lvlCounts,
+        backgroundColor: ['#64748b','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#f97316','#eab308','#ef4444','#a855f7'].map(c=>c+'cc'),
+        borderColor: ['#64748b','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#f97316','#eab308','#ef4444','#a855f7'],
+        borderWidth: 2, borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#7c8a9e', font: { size: 10 }, maxRotation: 30 } },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', stepSize: 1 } }
+      }
+    }
+  });
+
+  // Horizontal bar — time per skill
+  if (chartBar) chartBar.destroy();
+  chartBar = new Chart(document.getElementById('chart-bar'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(s => s.icon + ' ' + s.name),
+      datasets: [{
+        label: 'Heures',
+        data: sorted.map(s => +((s.totalSeconds||0)/3600).toFixed(2)),
+        backgroundColor: sorted.map(s => s.color + 'bb'),
+        borderColor: sorted.map(s => s.color),
+        borderWidth: 2, borderRadius: 4,
+      }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } } },
+        y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 12 } } }
+      }
+    }
+  });
+
+  // Detail grid
+  const dg = document.getElementById('stats-detail-grid');
+  dg.innerHTML = sorted.map(sk => {
+    const lvl = getLevel(sk.totalSeconds||0);
+    const pct = getLevelProgress(sk.totalSeconds||0).toFixed(1);
+    const sessions = (sk.sessions||[]);
+    const todaySec = sessions.filter(s=>new Date(s.date).toDateString()===new Date().toDateString()).reduce((a,s)=>a+s.duration,0);
+    const weekSec = sessions.filter(s=>{const d=new Date(s.date);const now=new Date();return (now-d)<7*86400000;}).reduce((a,s)=>a+s.duration,0);
+    return `<div class="chart-card" style="border-left:3px solid ${sk.color}">
+      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;">
+        <span style="font-size:1.8rem">${sk.icon}</span>
+        <div>
+          <div style="font-weight:700">${sk.name}</div>
+          <div class="level-badge ${lvl.cls}" style="margin:0;display:inline-flex">${lvl.icon} ${lvl.name}</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.75rem;">
+        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
+          <div style="font-size:0.7rem;color:var(--muted)">TOTAL</div>
+          <div style="font-weight:700;color:${sk.color}">${formatHoursShort(sk.totalSeconds||0)}</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
+          <div style="font-size:0.7rem;color:var(--muted)">AUJOURD'HUI</div>
+          <div style="font-weight:700">${formatHoursShort(todaySec)}</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
+          <div style="font-size:0.7rem;color:var(--muted)">CETTE SEMAINE</div>
+          <div style="font-weight:700">${formatHoursShort(weekSec)}</div>
+        </div>
+        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
+          <div style="font-size:0.7rem;color:var(--muted)">SESSIONS</div>
+          <div style="font-weight:700">${sessions.length}</div>
+        </div>
+      </div>
+      <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Progression ${lvl.name} → ${LEVELS[Math.min(lvl.index+1,LEVELS.length-1)].name}</div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" style="width:${pct}%;background:${sk.color}"></div>
+      </div>
+      <div style="text-align:right;font-size:0.72rem;color:var(--muted);margin-top:3px">${pct}%</div>
+    </div>`;
+  }).join('');
+}
+
+function getLast7Days() {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    d.setHours(0,0,0,0);
+    days.push(d);
+  }
+  return days;
+}
+
+// ═══════════════════════════════════════════════════
+//  MODAL — ADD / EDIT
+// ═══════════════════════════════════════════════════
+
+function openAddModal(id) {
+  editingId = id || null;
+  const modal = document.getElementById('skill-modal');
+  document.getElementById('modal-title').textContent = id ? '✏️ Modifier la compétence' : '✨ Nouvelle Compétence';
+  document.getElementById('save-btn').textContent = id ? 'Enregistrer' : 'Créer';
+
+  if (id) {
+    const sk = state.skills.find(s => s.id === id);
+    document.getElementById('skill-name-input').value = sk.name;
+    document.getElementById('skill-cat-input').value = sk.category || '';
+    selectedColor = sk.color;
+    selectedEmoji = sk.icon;
+  } else {
+    document.getElementById('skill-name-input').value = '';
+    document.getElementById('skill-cat-input').value = '';
+    selectedColor = SKILL_COLORS[Math.floor(Math.random() * SKILL_COLORS.length)];
+    selectedEmoji = SKILL_EMOJIS[Math.floor(Math.random() * SKILL_EMOJIS.length)];
+  }
+
+  buildColorPicker();
+  buildEmojiPicker();
+  modal.classList.add('open');
+  document.getElementById('skill-name-input').focus();
+}
+
+function closeModal() {
+  document.getElementById('skill-modal').classList.remove('open');
+  editingId = null;
+}
+
+function buildColorPicker() {
+  document.getElementById('color-row').innerHTML = SKILL_COLORS.map(c => `
+    <div class="color-swatch ${c===selectedColor?'selected':''}" style="background:${c}" onclick="selectColor('${c}')"></div>
+  `).join('');
+}
+
+function buildEmojiPicker() {
+  document.getElementById('emoji-row').innerHTML = SKILL_EMOJIS.map(e => `
+    <button class="emoji-btn ${e===selectedEmoji?'selected':''}" onclick="selectEmoji('${e}')">${e}</button>
+  `).join('');
+}
+
+function selectColor(c) {
+  selectedColor = c;
+  buildColorPicker();
+}
+
+function selectEmoji(e) {
+  selectedEmoji = e;
+  buildEmojiPicker();
+}
+
+function saveSkill() {
+  const name = document.getElementById('skill-name-input').value.trim();
+  if (!name) { showToast('⚠️ Entre un nom de compétence', '#ef4444'); return; }
+
+  if (editingId) {
+    const sk = state.skills.find(s => s.id === editingId);
+    sk.name = name;
+    sk.category = document.getElementById('skill-cat-input').value.trim();
+    sk.icon = selectedEmoji;
+    sk.color = selectedColor;
+    showToast('✅ Compétence mise à jour');
+  } else {
+    state.skills.push({
+      id: crypto.randomUUID(),
+      name,
+      category: document.getElementById('skill-cat-input').value.trim(),
+      icon: selectedEmoji,
+      color: selectedColor,
+      totalSeconds: 0,
+      sessions: [],
+      createdAt: new Date().toISOString(),
+    });
+    showToast('🎉 Compétence ajoutée !');
+  }
+
+  saveState();
+  closeModal();
+  renderSkills();
+  renderDashboard();
+}
+
+// ═══════════════════════════════════════════════════
+//  CONTEXT MENU
+// ═══════════════════════════════════════════════════
+
+function openCtxMenu(event, skillId) {
+  event.stopPropagation();
+  ctxSkillId = skillId;
+  const menu = document.getElementById('ctx-menu');
+  menu.classList.add('open');
+  const rect = event.target.getBoundingClientRect();
+  menu.style.top = (rect.bottom + 8 + window.scrollY) + 'px';
+  menu.style.left = Math.min(rect.left, window.innerWidth - 170) + 'px';
+}
+
+function ctxAction(action) {
+  const menu = document.getElementById('ctx-menu');
+  menu.classList.remove('open');
+  if (!ctxSkillId) return;
+  if (action === 'edit') { openAddModal(ctxSkillId); }
+  if (action === 'delete') { deleteSkill(ctxSkillId); }
+  if (action === 'detail') { showPage('stats'); }
+  ctxSkillId = null;
+}
+
+function deleteSkill(id) {
+  if (activeSkillId === id) stopTimer();
+  const sk = state.skills.find(s => s.id === id);
+  state.skills = state.skills.filter(s => s.id !== id);
+  saveState();
+  renderSkills();
+  renderDashboard();
+  showToast(`🗑 ${sk?.name} supprimé`);
+}
+
+document.addEventListener('click', e => {
+  const menu = document.getElementById('ctx-menu');
+  if (!menu.contains(e.target)) menu.classList.remove('open');
+});
+
+// ═══════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════
+
+let toastTimer;
+function showToast(msg, color) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = color || 'rgba(255,255,255,0.08)';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ═══════════════════════════════════════════════════
+//  KEYBOARD SHORTCUTS
+// ═══════════════════════════════════════════════════
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeModal();
+    document.getElementById('ctx-menu').classList.remove('open');
+  }
+  if (e.key === 'Enter' && document.getElementById('skill-modal').classList.contains('open')) {
+    if (document.activeElement !== document.querySelector('.btn-ghost')) saveSkill();
+  }
+});
+
+// Modal close on overlay click
+document.getElementById('skill-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('skill-modal')) closeModal();
+});
+
+// ═══════════════════════════════════════════════════
+//  INIT — add demo data if empty
+// ═══════════════════════════════════════════════════
+
+function initDemo() {
+  if (state.skills.length > 0) return;
+  const demo = [
+    { name: 'Guitare', cat: 'Musique', icon: '🎸', color: '#8b5cf6', hours: 142 },
+    { name: 'Python', cat: 'Tech', icon: '💻', color: '#06b6d4', hours: 380 },
+    { name: 'Dessin', cat: 'Art', icon: '🎨', color: '#ec4899', hours: 67 },
+    { name: 'Japonais', cat: 'Langues', icon: '🌐', color: '#f97316', hours: 23 },
+  ];
+  demo.forEach(d => {
+    const totalSec = d.hours * 3600;
+    const sessions = [];
+    let remaining = totalSec;
+    for (let i = 0; i < 20 && remaining > 0; i++) {
+      const dur = Math.min(remaining, Math.floor(Math.random() * 5400 + 1800));
+      const date = new Date();
+      date.setDate(date.getDate() - Math.floor(Math.random() * 90));
+      sessions.push({ date: date.toISOString(), duration: dur });
+      remaining -= dur;
+    }
+    state.skills.push({
+      id: crypto.randomUUID(),
+      name: d.name, category: d.cat,
+      icon: d.icon, color: d.color,
+      totalSeconds: totalSec,
+      sessions,
+      createdAt: new Date(Date.now() - 90*86400000).toISOString()
+    });
+  });
+  saveState();
+}
+
+// ═══════════════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════════════
+
+initDemo();
+renderDashboard();
+renderSkills();
+
+// Restore timer if there was an active session (page reload recovery)
+// For simplicity we reset timer on reload.
+
+// Responsive grid fix
+window.addEventListener('resize', () => {
+  const db = document.querySelector('.dash-bottom');
+  if (db) db.style.gridTemplateColumns = window.innerWidth < 700 ? '1fr' : '1fr 1fr';
+});
+if (window.innerWidth < 700) {
+  const db = document.querySelector('.dash-bottom');
+  if (db) db.style.gridTemplateColumns = '1fr';
+}
+</script>
+</body>
+</html>
