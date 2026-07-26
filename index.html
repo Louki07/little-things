@@ -76,7 +76,24 @@
   }
 
   .page { display: none; padding: 1.75rem 1.5rem 3rem; max-width: 1200px; margin: 0 auto; width: 100%; }
-  .page.active { display: block; }
+  .page.active { display: block; animation: page-in .25s ease-out; }
+  @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .sound-btn {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    font-size: 1rem; padding: .4rem .65rem; cursor: pointer; transition: all .15s;
+  }
+  .sound-btn:hover { background: var(--surface2); }
+
+  .circle-svg-box, .piano { touch-action: manipulation; }
+  .circle-svg-box svg, .staff-box svg { max-width: 100%; height: auto; }
+
+  .confetti-box { position: fixed; inset: 0; pointer-events: none; z-index: 600; overflow: hidden; }
+  .confetti-piece {
+    position: absolute; top: -14px; width: 10px; height: 14px; border-radius: 3px; opacity: .95;
+    animation: confetti-fall 1.8s linear forwards;
+  }
+  @keyframes confetti-fall { to { transform: translateY(105vh) rotate(720deg); opacity: .5; } }
 
   h1.page-title { font-size: 1.6rem; margin-bottom: .35rem; }
   p.page-sub { color: var(--muted); margin-bottom: 1.5rem; font-size: .95rem; }
@@ -234,7 +251,8 @@
   /* ——— Lessons runner ——— */
   .lesson-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom: 1.2rem; flex-wrap: wrap; }
   .lesson-header h2 { font-size: 1.25rem; }
-  .step-progress { display:flex; gap:.35rem; margin-bottom: 1.4rem; flex-wrap:wrap; }
+  .step-progress { display:flex; gap:.35rem; margin-bottom: 1.4rem; flex-wrap:wrap; align-items:center; }
+  .step-count { margin-left: auto; font-size: .74rem; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
   .step-progress .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); }
   .step-progress .dot.cur { background: var(--accent); }
   .step-progress .dot.done { background: var(--ok); border-color: var(--ok); }
@@ -322,6 +340,11 @@
     .hero { flex-direction: column; align-items: flex-start; }
     nav { width: 100%; justify-content: space-between; }
     .nav-btn { padding: .5rem .6rem; font-size: .78rem; }
+    header { padding: .7rem .8rem; gap: .5rem; }
+    .xp-widget { padding: .3rem .6rem; font-size: .7rem; gap: .45rem; }
+    .xp-widget .xp-bar { width: 44px; }
+    .xp-widget .xp-num { display: none; }
+    .drill-stats { gap: 1.1rem; }
   }
 </style>
 </head>
@@ -329,7 +352,10 @@
 <div class="app">
   <header>
     <div class="logo">🎵 <span>Solfège en couleurs</span></div>
-    <div class="xp-widget" id="xp-widget"></div>
+    <div style="display:flex;align-items:center;gap:.5rem">
+      <div class="xp-widget" id="xp-widget"></div>
+      <button class="sound-btn" id="sound-btn" title="Activer / couper le son">🔊</button>
+    </div>
     <nav id="nav">
       <button class="nav-btn" data-page="accueil">Accueil</button>
       <button class="nav-btn" data-page="cercle">Cercle des notes</button>
@@ -423,6 +449,7 @@ function ensureAudio() {
   return audioCtx;
 }
 function playTone(freq) {
+  if (typeof progress !== 'undefined' && !progress.settings.sound) return;
   const ctx = ensureAudio();
   const now = ctx.currentTime;
   const master = ctx.createGain();
@@ -446,6 +473,41 @@ function playTone(freq) {
 function playSequence(seq, gap) {
   gap = gap || 380;
   seq.forEach((n, i) => setTimeout(() => playTone(noteFreq(n.letter, n.octave, !!n.sharp)), i * gap));
+}
+/* Petits sons d'interface : bonne réponse, erreur, victoire */
+function playFx(kind) {
+  if (typeof progress !== 'undefined' && !progress.settings.sound) return;
+  const ctx = ensureAudio();
+  const now = ctx.currentTime;
+  function beep(freq, t0, dur, type, vol) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, now + t0);
+    g.gain.linearRampToValueAtTime(vol || 0.16, now + t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + t0 + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(now + t0); o.stop(now + t0 + dur + 0.05);
+  }
+  if (kind === 'ok') { beep(880, 0, 0.16); beep(1318.5, 0.09, 0.22); }
+  else if (kind === 'ko') { beep(165, 0, 0.22, 'square', 0.09); beep(124, 0.12, 0.28, 'square', 0.09); }
+  else if (kind === 'win') { beep(659.25, 0, 0.16); beep(783.99, 0.12, 0.16); beep(1046.5, 0.24, 0.4); }
+}
+function burstConfetti() {
+  const colors = NOTES.map(n => n.color);
+  const box = document.createElement('div');
+  box.className = 'confetti-box';
+  for (let i = 0; i < 44; i++) {
+    const p = document.createElement('span');
+    p.className = 'confetti-piece';
+    p.style.left = (Math.random() * 100) + '%';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDuration = (1.2 + Math.random() * 1.4) + 's';
+    p.style.animationDelay = (Math.random() * 0.5) + 's';
+    p.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3400);
 }
 function playScaleDemo() {
   playSequence([
@@ -683,6 +745,7 @@ function loadProgress() {
     completed: {}, scores: {}, bestStreak: {}, xp: 0, badges: {},
     stats: { correct: 0, answered: 0 },
     practice: { target: 20, lives: 3, staffColor: true, ringColor: true },
+    settings: { sound: true },
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -691,6 +754,7 @@ function loadProgress() {
       return Object.assign(empty, p, {
         stats: Object.assign(empty.stats, p.stats || {}),
         practice: Object.assign(empty.practice, p.practice || {}),
+        settings: Object.assign(empty.settings, p.settings || {}),
       });
     }
   } catch (e) {}
@@ -801,6 +865,7 @@ function listenIdentifyStep(letter, pool) {
         if (answered) return; answered = true;
         api.lock();
         const correct = l === letter;
+        setTimeout(() => playFx(correct ? 'ok' : 'ko'), 160);
         if (correct) {
           g.classList.add('note-correct');
           api.setCenter('✅', NOTE_BY_LETTER[letter].sf, '#4ade80');
@@ -811,7 +876,7 @@ function listenIdentifyStep(letter, pool) {
           api.setCenter('❌', 'C\'était ' + NOTE_BY_LETTER[letter].sf, '#f87171');
         }
         body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[letter].sf + '</span>');
-        setTimeout(() => next(correct), 900);
+        setTimeout(() => next(correct), correct ? 900 : 1500);
       }
     });
     body.querySelector('.replay-btn').addEventListener('click', () => playTone(noteFreq(letter, 4, false)));
@@ -830,8 +895,9 @@ function pianoFindStep(letter) {
       const correct = l === letter && !sharp;
       if (correct) {
         answered = true;
+        setTimeout(() => playFx('ok'), 180);
         body.querySelector('.feedback').innerHTML = '<span class="ok">✅ Exact !</span>';
-        setTimeout(() => next(true), 700);
+        setTimeout(() => next(true), 800);
       } else {
         body.querySelector('.feedback').innerHTML = '<span class="ko">❌ Essaie encore…</span>';
       }
@@ -850,6 +916,7 @@ function staffIdentifyStep(note, clef, pool) {
         if (answered) return; answered = true;
         api.lock();
         const correct = l === note.letter;
+        setTimeout(() => playFx(correct ? 'ok' : 'ko'), 160);
         if (correct) {
           g.classList.add('note-correct');
           api.setCenter('✅', NOTE_BY_LETTER[note.letter].sf, '#4ade80');
@@ -860,7 +927,7 @@ function staffIdentifyStep(note, clef, pool) {
           api.setCenter('❌', 'C\'était ' + NOTE_BY_LETTER[note.letter].sf, '#f87171');
         }
         body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[note.letter].sf + '</span>');
-        setTimeout(() => next(correct), 900);
+        setTimeout(() => next(correct), correct ? 900 : 1500);
       }
     });
   }};
@@ -877,10 +944,12 @@ function multipleChoiceStep(promptHtml, options, correctIndex) {
       b.addEventListener('click', () => {
         if (answered) return; answered = true;
         const correct = i === correctIndex;
+        playFx(correct ? 'ok' : 'ko');
         b.classList.add(correct ? 'correct' : 'wrong');
+        if (!correct) row.children[correctIndex].classList.add('correct');
         body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : '<span class="ko">❌ Pas tout à fait</span>';
         Array.from(row.children).forEach(c => c.disabled = true);
-        setTimeout(() => next(correct), 900);
+        setTimeout(() => next(correct), correct ? 900 : 1600);
       });
       row.appendChild(b);
     });
@@ -1146,9 +1215,11 @@ function runSteps(container, steps, onFinish) {
   const quizTotal = steps.filter(s => s.quiz).length || 1;
   function renderStep() {
     container.innerHTML = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     const bar = document.createElement('div');
     bar.className = 'step-progress';
-    bar.innerHTML = steps.map((_, i) => '<span class="dot ' + (i<idx?'done':(i===idx?'cur':'')) + '"></span>').join('');
+    bar.innerHTML = steps.map((_, i) => '<span class="dot ' + (i<idx?'done':(i===idx?'cur':'')) + '"></span>').join('') +
+      '<span class="step-count">Étape ' + (idx+1) + ' / ' + steps.length + '</span>';
     container.appendChild(bar);
     const body = document.createElement('div');
     body.className = 'step-body';
@@ -1173,6 +1244,7 @@ function runSteps(container, steps, onFinish) {
 function openLesson(lessonIdx) {
   const lesson = LESSONS[lessonIdx];
   if (!isLessonUnlocked(lessonIdx)) return;
+  window.scrollTo({ top: 0 });
   const page = document.getElementById('page-cours');
   page.innerHTML = '';
   const wrap = document.createElement('div');
@@ -1194,6 +1266,8 @@ function openLesson(lessonIdx) {
     const bonus = pct === 100 ? 100 : 50;
     awardXP(bonus);
     saveProgress(progress);
+    playFx('win');
+    if (pct === 100) burstConfetti();
     const xpGained = correctCount * 10 + bonus;
     const nextIdx = lessonIdx + 1;
     const hasNext = nextIdx < LESSONS.length;
@@ -1248,10 +1322,15 @@ function renderAccueilPage() {
   const page = document.getElementById('page-accueil');
   const total = LESSONS.length;
   const doneCount = LESSONS.filter(l => progress.completed[l.id]).length;
+  const nextIdx = LESSONS.findIndex(l => !progress.completed[l.id]);
+  const ctaHtml = nextIdx === -1
+    ? '<button class="btn-primary" id="hero-cta" style="margin-top:1rem">🎼 S\'entraîner à la lecture</button>'
+    : '<button class="btn-primary" id="hero-cta" style="margin-top:1rem">▶️ ' + (nextIdx === 0 && doneCount === 0 ? 'Commencer' : 'Continuer') + ' : ' + LESSONS[nextIdx].title + '</button>';
   page.innerHTML =
     '<div class="hero">' +
       '<div><h1>Bienvenue dans ton parcours de solfège 🎶</h1>' +
-      '<p>Apprends à reconnaître les notes grâce aux couleurs, joue-les sur un piano virtuel, et progresse leçon après leçon jusqu\'à lire la clé de Sol, la clé de Fa et la clé d\'Ut.</p></div>' +
+      '<p>Apprends à reconnaître les notes grâce aux couleurs, joue-les sur un piano virtuel, et progresse leçon après leçon jusqu\'à lire la clé de Sol, la clé de Fa et la clé d\'Ut.</p>' +
+      ctaHtml + '</div>' +
       '<div class="progress-ring-wrap"><div class="progress-ring-num">' + doneCount + ' / ' + total + '</div><div class="progress-ring-label">Leçons terminées</div></div>' +
     '</div>' +
     '<div class="grid grid-cols-2">' +
@@ -1264,6 +1343,10 @@ function renderAccueilPage() {
   page.querySelector('#quick-cercle').addEventListener('click', () => showPage('cercle'));
   page.querySelector('#quick-piano').addEventListener('click', () => showPage('piano'));
   page.querySelector('#quick-partitions').addEventListener('click', () => showPage('partitions'));
+  page.querySelector('#hero-cta').addEventListener('click', () => {
+    if (nextIdx === -1) { showPage('partitions'); }
+    else { showPage('cours'); openLesson(nextIdx); }
+  });
   attachLessonCardHandlers(page);
 }
 
@@ -1323,6 +1406,8 @@ function renderPartitionsPage() {
   const opts = progress.practice;
 
   function renderClefSelect() {
+    window.scrollTo({ top: 0 });
+    const anyUnlocked = ['sol','fa','ut'].some(isClefUnlocked);
     page.innerHTML =
       '<h1 class="page-title">🎼 Lecture de partitions</h1>' +
       '<p class="page-sub">Entraîne-toi à lire les notes sur la portée, dans la clé et au niveau de ton choix.</p>' +
@@ -1336,7 +1421,14 @@ function renderPartitionsPage() {
             (unlocked ? '' : '<span class="lock-hint">🔒 Termine la leçon "' + CLEF_NAME[c] + '"</span>') +
           '</button>';
         }).join('') + '</div>' +
+        (anyUnlocked ? '' :
+          '<div style="text-align:center;margin-top:1.4rem">' +
+            '<p style="color:var(--muted);font-size:.9rem;margin-bottom:.8rem">Tout est encore verrouillé ! Suis d\'abord les cours pour apprendre à lire chaque clé.</p>' +
+            '<button class="btn-primary" id="goto-cours">📚 Aller aux cours</button>' +
+          '</div>') +
       '</div>';
+    const goto = page.querySelector('#goto-cours');
+    if (goto) goto.addEventListener('click', () => showPage('cours'));
     page.querySelectorAll('.clef-btn:not(.locked)').forEach(btn => {
       btn.addEventListener('click', () => { clef = btn.getAttribute('data-clef'); renderLevelSelect(); });
     });
@@ -1355,6 +1447,7 @@ function renderPartitionsPage() {
   }
 
   function renderLevelSelect() {
+    window.scrollTo({ top: 0 });
     const tiers = PRACTICE_TIERS[clef];
     page.innerHTML =
       '<div class="lesson-header">' +
@@ -1418,6 +1511,7 @@ function renderPartitionsPage() {
   }
 
   function renderDrill() {
+    window.scrollTo({ top: 0 });
     const pool = practicePoolForLevel(clef, level);
     const poolLetters = tierLetters(pool);
     const staffNoteColor = opts.staffColor ? noteColor(current.letter, false) : '#dbe2f0';
@@ -1449,6 +1543,7 @@ function renderPartitionsPage() {
         totalCount++;
         const correct = letter === current.letter;
         recordAnswer(correct, 5);
+        setTimeout(() => playFx(correct ? 'ok' : 'ko'), 160);
         if (correct) {
           correctCount++; streak++; score++;
           g.classList.add('note-correct');
@@ -1469,18 +1564,21 @@ function renderPartitionsPage() {
           if (opts.lives && errors >= opts.lives) { renderSessionEnd(false); return; }
           current = pickNextNote();
           renderDrill();
-        }, 900);
+        }, correct ? 900 : 1500);
       }
     });
   }
 
   function renderSessionEnd(won) {
+    window.scrollTo({ top: 0 });
     const acc = totalCount ? Math.round(100 * correctCount / totalCount) : 0;
     let bonus = 0;
     if (won) {
       bonus = opts.target * 2;
       if (!opts.staffColor && !opts.ringColor) { progress.stats.hardWin = true; }
       awardXP(bonus);
+      playFx('win');
+      burstConfetti();
     } else {
       checkBadges(); saveProgress(progress);
     }
@@ -1588,14 +1686,33 @@ function showPage(id) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === id));
   document.getElementById('page-' + id).classList.add('active');
   if (PAGE_RENDERERS[id]) PAGE_RENDERERS[id]();
+  window.scrollTo({ top: 0 });
+  try { localStorage.setItem('solfege-last-page', id); } catch (e) {}
 }
 document.getElementById('nav').addEventListener('click', (e) => {
   const btn = e.target.closest('.nav-btn');
   if (btn) showPage(btn.getAttribute('data-page'));
 });
 
+/* Bouton son */
+function updateSoundBtn() {
+  document.getElementById('sound-btn').textContent = progress.settings.sound ? '🔊' : '🔇';
+}
+document.getElementById('sound-btn').addEventListener('click', () => {
+  progress.settings.sound = !progress.settings.sound;
+  saveProgress(progress);
+  updateSoundBtn();
+  if (progress.settings.sound) playFx('ok');
+});
+
 updateXpWidget();
-showPage('accueil');
+updateSoundBtn();
+let startPage = 'accueil';
+try {
+  const saved = localStorage.getItem('solfege-last-page');
+  if (saved && PAGE_RENDERERS[saved]) startPage = saved;
+} catch (e) {}
+showPage(startPage);
 </script>
 </body>
 </html>
