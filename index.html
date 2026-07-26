@@ -141,6 +141,46 @@
     margin-top: .6rem; display: inline-block; font-size: .74rem; font-weight: 700;
     padding: .2rem .55rem; border-radius: 999px; background: rgba(34,197,94,.15); color: #4ade80;
   }
+  .stars { color: #fbbf24; font-size: .95rem; letter-spacing: .08em; }
+  .stars .off { color: rgba(255,255,255,.18); }
+
+  /* ——— Gamification ——— */
+  .xp-widget {
+    display: flex; align-items: center; gap: .7rem;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    padding: .4rem .9rem; font-size: .8rem; font-weight: 700;
+  }
+  .xp-widget .lvl { white-space: nowrap; }
+  .xp-widget .xp-bar { width: 90px; height: 7px; border-radius: 999px; background: var(--surface2); overflow: hidden; }
+  .xp-widget .xp-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .4s; }
+  .xp-widget .xp-num { color: var(--muted); font-weight: 600; white-space: nowrap; }
+
+  #toast-box { position: fixed; bottom: 1.2rem; right: 1.2rem; z-index: 500; display: flex; flex-direction: column; gap: .6rem; }
+  .toast {
+    display: flex; align-items: center; gap: .8rem;
+    background: var(--bg2); border: 1px solid rgba(139,92,246,.5); border-radius: 14px;
+    padding: .8rem 1.1rem; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    animation: toast-in .3s ease-out;
+    max-width: 320px;
+  }
+  .toast.fade-out { opacity: 0; transform: translateX(20px); transition: all .4s; }
+  .toast .t-icon { font-size: 1.6rem; }
+  .toast .t-title { font-weight: 800; font-size: .88rem; }
+  .toast .t-desc { font-size: .76rem; color: var(--muted); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  .badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .9rem; }
+  .badge-tile {
+    text-align: center; padding: 1rem .7rem; border-radius: 14px;
+    background: var(--surface2); border: 1px solid var(--border);
+  }
+  .badge-tile.locked { opacity: .35; filter: grayscale(1); }
+  .badge-tile .b-icon { font-size: 1.9rem; }
+  .badge-tile .b-name { font-weight: 800; font-size: .84rem; margin-top: .35rem; }
+  .badge-tile .b-desc { font-size: .72rem; color: var(--muted); margin-top: .2rem; line-height: 1.35; }
+
+  .xp-gain { font-size: .95rem; font-weight: 700; color: #fbbf24; margin-top: .4rem; }
+  .recap .stars { font-size: 1.8rem; margin-top: .4rem; display: block; }
 
   /* ——— Circle page ——— */
   .circle-wrap { display:flex; flex-direction: column; align-items:center; gap: 1.25rem; }
@@ -268,6 +308,7 @@
 <div class="app">
   <header>
     <div class="logo">🎵 <span>Solfège en couleurs</span></div>
+    <div class="xp-widget" id="xp-widget"></div>
     <nav id="nav">
       <button class="nav-btn" data-page="accueil">Accueil</button>
       <button class="nav-btn" data-page="cercle">Cercle des notes</button>
@@ -289,6 +330,7 @@
 
   <footer>Fait avec 🎶 pour apprendre le solfège, une note à la fois.</footer>
 </div>
+<div id="toast-box"></div>
 
 <script>
 /* ======================= DONNÉES DES NOTES ======================= */
@@ -379,6 +421,19 @@ function playTone(freq) {
 
   osc1.start(now); osc2.start(now);
   osc1.stop(now + 1.15); osc2.stop(now + 1.15);
+}
+function playSequence(seq, gap) {
+  gap = gap || 380;
+  seq.forEach((n, i) => setTimeout(() => playTone(noteFreq(n.letter, n.octave, !!n.sharp)), i * gap));
+}
+function playScaleDemo() {
+  playSequence([
+    {letter:'C',octave:4},{letter:'D',octave:4},{letter:'E',octave:4},{letter:'F',octave:4},
+    {letter:'G',octave:4},{letter:'A',octave:4},{letter:'B',octave:4},{letter:'C',octave:5},
+  ]);
+}
+function playOctaveDemo() {
+  playSequence([{letter:'C',octave:4},{letter:'C',octave:5}], 650);
 }
 
 /* ======================= PIANO ======================= */
@@ -600,18 +655,100 @@ function buildStaffSVG(opts) {
 /* ======================= PROGRESSION (localStorage) ======================= */
 const STORAGE_KEY = 'solfege-progress-v1';
 function loadProgress() {
+  const empty = { completed: {}, scores: {}, bestStreak: {}, xp: 0, badges: {}, stats: { correct: 0, answered: 0 } };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      p.bestStreak = p.bestStreak || {};
-      return p;
+      return Object.assign(empty, p, { stats: Object.assign(empty.stats, p.stats || {}) });
     }
   } catch (e) {}
-  return { completed: {}, scores: {}, bestStreak: {} };
+  return empty;
 }
 function saveProgress(p) { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }
 let progress = loadProgress();
+
+/* ======================= GAMIFICATION (XP, niveaux, badges) ======================= */
+const LEVELS = [
+  { xp: 0,    name: 'Débutant' },
+  { xp: 100,  name: 'Apprenti' },
+  { xp: 250,  name: 'Élève appliqué' },
+  { xp: 450,  name: 'Musicien en herbe' },
+  { xp: 700,  name: 'Musicien' },
+  { xp: 1000, name: 'Soliste' },
+  { xp: 1400, name: 'Virtuose' },
+  { xp: 1900, name: 'Maestro' },
+  { xp: 2500, name: 'Prodige' },
+  { xp: 3200, name: 'Légende' },
+];
+function levelInfo(xp) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && xp >= LEVELS[i+1].xp) i++;
+  const cur = LEVELS[i].xp;
+  const next = i + 1 < LEVELS.length ? LEVELS[i+1].xp : null;
+  return {
+    level: i + 1,
+    name: LEVELS[i].name,
+    pct: next === null ? 100 : Math.round(100 * (xp - cur) / (next - cur)),
+    next: next,
+  };
+}
+const BADGES = [
+  { id: 'premiere-lecon',   icon: '🎓', name: 'Premiers pas',      desc: 'Terminer ta première leçon',                  test: p => Object.keys(p.completed).length >= 1 },
+  { id: 'sans-faute',       icon: '💯', name: 'Sans faute',        desc: 'Terminer une leçon à 100 %',                  test: p => Object.values(p.scores).some(s => s === 100) },
+  { id: 'badge-sol',        icon: '🔑', name: 'Lecteur de Sol',    desc: 'Terminer la leçon Clé de Sol',               test: p => !!p.completed['cle-sol'] },
+  { id: 'badge-fa',         icon: '🗝️', name: 'Lecteur de Fa',     desc: 'Terminer la leçon Clé de Fa',                test: p => !!p.completed['cle-fa'] },
+  { id: 'badge-ut',         icon: '✨', name: "Lecteur d'Ut",      desc: "Terminer la leçon Clé d'Ut",                 test: p => !!p.completed['cle-ut'] },
+  { id: 'serie-10',         icon: '🔥', name: 'En feu !',          desc: 'Série de 10 en lecture de partitions',        test: p => Object.values(p.bestStreak).some(s => s >= 10) },
+  { id: 'serie-25',         icon: '🌋', name: 'Inarrêtable',       desc: 'Série de 25 en lecture de partitions',        test: p => Object.values(p.bestStreak).some(s => s >= 25) },
+  { id: 'centurion',        icon: '🏛️', name: 'Centurion',         desc: '100 bonnes réponses au total',                test: p => p.stats.correct >= 100 },
+  { id: 'niveau-5',         icon: '⭐', name: 'Étoile montante',   desc: 'Atteindre le niveau 5',                       test: p => levelInfo(p.xp).level >= 5 },
+  { id: 'parcours-complet', icon: '🏆', name: 'Maître du solfège', desc: 'Terminer toutes les leçons',                  test: p => LESSONS.every(l => p.completed[l.id]) },
+];
+function showToast(icon, title, desc) {
+  const box = document.getElementById('toast-box');
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = '<span class="t-icon">' + icon + '</span><span><span class="t-title">' + title + '</span><br><span class="t-desc">' + desc + '</span></span>';
+  box.appendChild(t);
+  setTimeout(() => { t.classList.add('fade-out'); setTimeout(() => t.remove(), 450); }, 3500);
+}
+function checkBadges() {
+  BADGES.forEach(b => {
+    if (!progress.badges[b.id] && b.test(progress)) {
+      progress.badges[b.id] = Date.now();
+      showToast(b.icon, 'Badge débloqué : ' + b.name, b.desc);
+    }
+  });
+}
+function awardXP(n) {
+  const before = levelInfo(progress.xp).level;
+  progress.xp += n;
+  const after = levelInfo(progress.xp);
+  if (after.level > before) showToast('🎉', 'Niveau ' + after.level + ' !', 'Tu es maintenant « ' + after.name + ' »');
+  checkBadges();
+  saveProgress(progress);
+  updateXpWidget();
+}
+function recordAnswer(correct, xpValue) {
+  progress.stats.answered++;
+  if (correct) { progress.stats.correct++; awardXP(xpValue); }
+  else { checkBadges(); saveProgress(progress); }
+}
+function updateXpWidget() {
+  const w = document.getElementById('xp-widget');
+  if (!w) return;
+  const li = levelInfo(progress.xp);
+  w.innerHTML = '<span class="lvl">⭐ Niv. ' + li.level + ' · ' + li.name + '</span>' +
+    '<span class="xp-bar"><span class="xp-fill" style="width:' + li.pct + '%"></span></span>' +
+    '<span class="xp-num">' + progress.xp + ' XP</span>';
+}
+function starsFor(score) { return score >= 100 ? 3 : (score >= 70 ? 2 : 1); }
+function starsHtml(count, big) {
+  let s = '';
+  for (let i = 1; i <= 3; i++) s += '<span class="' + (i <= count ? '' : 'off') + '">★</span>';
+  return '<span class="stars">' + s + '</span>';
+}
 
 /* ======================= ÉTAPES DE LEÇON (générateurs) ======================= */
 function infoStep(html) {
@@ -762,8 +899,9 @@ const LESSONS = [
       ];
       const quizCounts = [3, 3, 4];
       const s = [infoStep(
-        '<p>En musique, il existe <b>7 notes</b> : <b>Do, Ré, Mi, Fa, Sol, La, Si</b>. Après Si, on revient à Do, une octave plus haut.</p>' +
-        '<p>Dans cette application, chaque note a sa propre couleur pour t\'aider à les reconnaître partout : sur le cercle, sur le piano et sur la portée.</p>'
+        '<p>Un son musical, c\'est une <b>vibration</b> : plus elle est rapide, plus le son est <b>aigu</b> ; plus elle est lente, plus le son est <b>grave</b>.</p>' +
+        '<p>Pour se repérer parmi tous les sons possibles, la musique utilise <b>7 noms de notes</b> : <b>Do, Ré, Mi, Fa, Sol, La, Si</b>. Après Si, la série recommence à Do, un peu plus aigu — et ainsi de suite.</p>' +
+        '<p>Dans cette application, chaque note a sa propre couleur pour t\'aider à la reconnaître partout : sur le cercle, sur le piano et sur la portée. Écoute, associe, mémorise !</p>'
       )];
       let cumulative = [];
       groups.forEach((grp, i) => {
@@ -772,6 +910,11 @@ const LESSONS = [
         const pool = cumulative.length < 7 ? cumulative.slice() : null;
         pick(cumulative, quizCounts[i]).forEach(letter => s.push(listenIdentifyStep(letter, pool)));
       });
+      s.push(infoStep('<p>Bien joué ! Pour finir, quelques questions pour ancrer ce que tu viens d\'apprendre. 🧠</p>'));
+      s.push(multipleChoiceStep('Combien y a-t-il de noms de notes différents en musique ?', ['5', '7', '8', '12'], 1));
+      s.push(multipleChoiceStep('Quelle note vient juste après Sol ?', ['Fa', 'Si', 'La', 'Do'], 2));
+      s.push(multipleChoiceStep('Quelle note vient juste après Si ?', ['Do', 'La', 'Ré', 'Mi'], 0));
+      s.push(multipleChoiceStep('Un son produit par une vibration rapide est…', ['Grave', 'Aigu', 'Fort', 'Doux'], 1));
       return s;
     }
   },
@@ -781,13 +924,38 @@ const LESSONS = [
     steps() {
       return [
         infoStep(
-          '<p>Le piano est composé de touches blanches et de touches noires. Les touches noires sont regroupées par <b>2 puis 3</b>.</p>' +
-          '<p>Astuce : la note <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> est toujours la touche blanche juste avant un groupe de <b>2 touches noires</b>.</p>'
+          '<p>Le piano est composé de touches blanches et de touches noires. Les touches noires sont regroupées en alternance : un groupe de <b>2</b>, puis un groupe de <b>3</b>, et ça recommence tout le long du clavier.</p>' +
+          '<p>Ces groupes sont tes <b>points de repère</b> :</p>' +
+          '<p>🔴 <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> est toujours la touche blanche juste <b>avant le groupe de 2</b> touches noires.<br>' +
+          '🟢 <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b> est toujours la touche blanche juste <b>avant le groupe de 3</b> touches noires.</p>' +
+          '<p>Une fois Do et Fa repérés, toutes les autres notes se trouvent en comptant à partir d\'eux !</p>'
         ),
-        infoStep('<p>Commence par bien repérer le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> et ses voisines immédiates.</p>'),
+        multipleChoiceStep('Devant quel groupe de touches noires se trouve toujours Do ?', ['Le groupe de 2', 'Le groupe de 3', 'Ça dépend du piano', 'Do est une touche noire'], 0),
+        multipleChoiceStep('Devant quel groupe de touches noires se trouve toujours Fa ?', ['Le groupe de 2', 'Le groupe de 3', 'Aucun', 'Ça change à chaque octave'], 1),
+        infoStep('<p>À toi de jouer ! Commence par bien repérer le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> et ses voisines immédiates.</p>'),
         ...pick(['C','C','D','E'], 4).map(l => pianoFindStep(l)),
-        infoStep('<p>Maintenant, retrouve le reste des notes sur le clavier.</p>'),
+        infoStep('<p>Maintenant, utilise le repère du <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b> (avant le groupe de 3) pour retrouver le reste des notes.</p>'),
         ...shuffle(['F','G','A','B']).map(l => pianoFindStep(l)),
+      ];
+    }
+  },
+  {
+    id: 'gamme', icon: '🪜', title: "La gamme et l'octave",
+    summary: 'La montée Do → Do et la notion d\'octave.',
+    steps() {
+      return [
+        infoStep(
+          '<p>Quand on joue les 7 notes dans l\'ordre puis qu\'on revient à Do, on obtient une <b>gamme</b> : Do, Ré, Mi, Fa, Sol, La, Si, Do. C\'est l\'escalier musical de base !</p>' +
+          '<button class="btn-secondary" onclick="playScaleDemo()">▶️ Écouter la gamme de Do</button>' +
+          '<p style="margin-top:.8rem">La distance entre un Do et le Do suivant s\'appelle une <b>octave</b>. Les deux notes portent le même nom et « sonnent pareil », mais l\'une est plus aiguë que l\'autre.</p>' +
+          '<button class="btn-secondary" onclick="playOctaveDemo()">▶️ Écouter deux Do à une octave d\'écart</button>'
+        ),
+        multipleChoiceStep('Comment s\'appelle la distance entre un Do et le Do suivant ?', ['Une gamme', 'Une octave', 'Un intervalle de Si', 'Un ton'], 1),
+        multipleChoiceStep('Dans la gamme de Do, quelle est la 5<sup>e</sup> note ?', ['Fa', 'Mi', 'Sol', 'La'], 2),
+        multipleChoiceStep('Que trouve-t-on juste après Mi dans la gamme ?', ['Ré', 'Fa', 'Sol', 'Si'], 1),
+        multipleChoiceStep('Deux notes à une octave d\'écart…', ['Portent le même nom', 'Portent des noms différents', 'Ont exactement le même son', 'N\'existent pas au piano'], 0),
+        infoStep('<p>Pour finir, réécoute et reconnais quelques notes — maintenant que ton oreille connaît toute la gamme. 👂</p>'),
+        ...pick(NOTE_ORDER, 3).map(l => listenIdentifyStep(l)),
       ];
     }
   },
@@ -797,16 +965,25 @@ const LESSONS = [
     steps() {
       return [
         infoStep(
-          '<p>Les notes s\'écrivent sur une <b>portée</b> : 5 lignes et 4 espaces, comptés de bas en haut.</p>' +
-          '<p>Une note peut être posée <b>sur une ligne</b> ou <b>dans un espace</b>. Quand une note est trop haute ou trop basse pour la portée, on ajoute de petites <b>lignes supplémentaires</b> (comme pour le Do du milieu).</p>' +
+          '<p>Les notes s\'écrivent sur une <b>portée</b> : <b>5 lignes</b> horizontales qui délimitent <b>4 espaces</b>. Lignes et espaces se comptent toujours <b>de bas en haut</b> : la 1<sup>re</sup> ligne est la plus basse.</p>' +
+          '<p>Chaque position correspond à une note : une note peut être posée <b>sur une ligne</b> (la ligne traverse la note) ou <b>dans un espace</b> (entre deux lignes). Monter d\'une position = monter d\'une note.</p>'
+        ),
+        infoStep(
+          '<p>Quand une note est trop grave ou trop aiguë pour tenir sur la portée, on lui dessine de petites <b>lignes supplémentaires</b>. C\'est le cas du Do du milieu, juste en dessous de la portée en clé de Sol :</p>' +
           '<div class="staff-box">' + buildStaffSVG({ clef: 'sol', notes: [
             {letter:'C',octave:4,color:noteColor('C',false)}, {letter:'D',octave:4,color:noteColor('D',false)},
             {letter:'E',octave:4,color:noteColor('E',false)}, {letter:'F',octave:4,color:noteColor('F',false)},
             {letter:'G',octave:4,color:noteColor('G',false)}, {letter:'A',octave:4,color:noteColor('A',false)},
             {letter:'B',octave:4,color:noteColor('B',false)}, {letter:'C',octave:5,color:noteColor('C',false)},
           ] }) + '</div>' +
-          '<p>Ci-dessus : la gamme complète Do-Ré-Mi-Fa-Sol-La-Si-Do en clé de Sol, chaque note dans sa couleur.</p>'
+          '<p>Ci-dessus : la gamme Do-Ré-Mi-Fa-Sol-La-Si-Do qui grimpe sur la portée, chaque note dans sa couleur. Observe l\'alternance ligne / espace / ligne / espace…</p>' +
+          '<p>Dernier détail : le symbole au début de la portée est une <b>clé</b>. C\'est elle qui donne le nom des lignes — tu vas les découvrir dans les prochaines leçons !</p>'
         ),
+        multipleChoiceStep('Combien de lignes composent une portée ?', ['4', '5', '6', '7'], 1),
+        multipleChoiceStep('Combien d\'espaces y a-t-il entre les lignes ?', ['3', '4', '5', '6'], 1),
+        multipleChoiceStep('Dans quel sens compte-t-on les lignes d\'une portée ?', ['De haut en bas', 'De bas en haut', 'De gauche à droite', 'Peu importe'], 1),
+        multipleChoiceStep('Que fait-on pour écrire une note trop grave pour la portée ?', ['On la dessine plus grosse', 'On ajoute des lignes supplémentaires', 'On change sa couleur', 'On ne peut pas l\'écrire'], 1),
+        multipleChoiceStep('À quoi sert la clé au début de la portée ?', ['À décorer', 'À donner le nom des lignes', 'À indiquer le tempo', 'À compter les mesures'], 1),
       ];
     }
   },
@@ -821,8 +998,11 @@ const LESSONS = [
       ];
       const s = [infoStep(
         '<p>La <b>clé de Sol</b> 𝄞 est la clé la plus utilisée : violon, flûte, main droite du piano, voix aiguës…</p>' +
-        '<p>Elle s\'enroule autour de la 2<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>. On va apprendre à la lire par petites étapes.</p>'
-      )];
+        '<p>Elle s\'enroule autour de la 2<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>. C\'est d\'ailleurs pour ça qu\'elle s\'appelle « clé de Sol » !</p>' +
+        '<p>💡 Moyen mnémotechnique : les notes <b>sur les lignes</b> (de bas en haut) sont <b>Mi - Sol - Si - Ré - Fa</b>, et celles <b>dans les espaces</b> sont <b>Fa - La - Do - Mi</b>. Retiens surtout le Sol de la 2<sup>e</sup> ligne : tout le reste se compte à partir de lui.</p>'
+      ),
+      multipleChoiceStep('Quelle ligne la clé de Sol entoure-t-elle ?', ['La 1<sup>re</sup> en partant du bas', 'La 2<sup>e</sup> en partant du bas', 'La 3<sup>e</sup>', 'La 5<sup>e</sup>'], 1),
+      multipleChoiceStep('Quelle note se trouve sur cette ligne de repère ?', ['Fa', 'Do', 'Sol', 'Si'], 2)];
       SOL_TIERS.forEach((tier, i) => {
         s.push(infoStep(tierIntros[i]));
         const pool = tierLetters(tier);
@@ -842,8 +1022,11 @@ const LESSONS = [
       ];
       const s = [infoStep(
         '<p>La <b>clé de Fa</b> 𝄢 sert pour les sons graves : violoncelle, basse, main gauche du piano, voix graves…</p>' +
-        '<p>Ses deux points encadrent la 4<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b>. On va apprendre à la lire par petites étapes.</p>'
-      )];
+        '<p>Ses <b>deux points</b> encadrent la 4<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b> — d\'où son nom !</p>' +
+        '<p>💡 Attention : une même position sur la portée ne donne <b>pas la même note</b> qu\'en clé de Sol. C\'est la clé qui décide ! En clé de Fa, les lignes portent <b>Sol - Si - Ré - Fa - La</b> (de bas en haut).</p>'
+      ),
+      multipleChoiceStep('Quelle ligne les deux points de la clé de Fa encadrent-ils ?', ['La 1<sup>re</sup> en partant du bas', 'La 2<sup>e</sup>', 'La 4<sup>e</sup> en partant du bas', 'La 5<sup>e</sup>'], 2),
+      multipleChoiceStep('La clé de Fa sert surtout à écrire…', ['Les sons aigus', 'Les sons graves', 'Les silences', 'Les percussions'], 1)];
       FA_TIERS.forEach((tier, i) => {
         s.push(infoStep(tierIntros[i]));
         const pool = tierLetters(tier);
@@ -861,9 +1044,12 @@ const LESSONS = [
         '<p>Élargissons vers des notes un peu plus graves et un peu plus aiguës.</p>',
       ];
       const s = [infoStep(
-        '<p>La <b>clé d\'Ut</b> 𝄡 est utilisée par l\'alto et parfois le violoncelle ou le basson.</p>' +
-        '<p>Son centre pointe toujours vers le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu (Do4), placé sur la 3<sup>e</sup> ligne. C\'est une leçon bonus pour les curieux !</p>'
-      )];
+        '<p>La <b>clé d\'Ut</b> 𝄡 est utilisée par l\'alto et parfois le violoncelle ou le basson. « Ut » est l\'ancien nom de la note <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> !</p>' +
+        '<p>Son centre pointe toujours vers le Do du milieu (Do4), placé ici sur la <b>3<sup>e</sup> ligne</b>. Elle est à mi-chemin entre la clé de Sol (aigus) et la clé de Fa (graves) : pratique pour les instruments au registre moyen.</p>' +
+        '<p>C\'est une leçon bonus pour les curieux !</p>'
+      ),
+      multipleChoiceStep('Quel est l\'ancien nom de la note Do ?', ['Ut', 'Ré', 'Alta', 'Solfa'], 0),
+      multipleChoiceStep('Sur quelle ligne le centre de la clé d\'Ut pointe-t-il ?', ['La 1<sup>re</sup>', 'La 2<sup>e</sup>', 'La 3<sup>e</sup>', 'La 4<sup>e</sup>'], 2)];
       UT_TIERS.forEach((tier, i) => {
         s.push(infoStep(tierIntros[i]));
         const pool = tierLetters(tier);
@@ -873,31 +1059,44 @@ const LESSONS = [
     }
   },
   {
-    id: 'rythme', icon: '⏱️', title: 'Rythme et durées',
-    summary: 'Ronde, blanche, noire, croche : qui dure combien de temps ?',
+    id: 'rythme', icon: '⏱️', title: 'Rythme, durées et silences',
+    summary: 'Ronde, blanche, noire, croche… et leurs silences.',
     steps() {
       return [
         infoStep(
-          '<p>En plus de la hauteur (quelle note), chaque note a une <b>durée</b> :</p>' +
-          '<p>𝅝 la <b>ronde</b> (4 temps) — 𝅗𝅥 la <b>blanche</b> (2 temps) — ♩ la <b>noire</b> (1 temps) — ♪ la <b>croche</b> (1/2 temps)</p>' +
-          '<p>Plus la note est "pleine" et a de crochets, plus elle est courte !</p>'
+          '<p>En plus de la hauteur (quelle note), chaque note a une <b>durée</b>. On la mesure en <b>temps</b> — imagine un métronome qui bat régulièrement.</p>' +
+          '<p>𝅝 la <b>ronde</b> = 4 temps<br>𝅗𝅥 la <b>blanche</b> = 2 temps<br>♩ la <b>noire</b> = 1 temps<br>♪ la <b>croche</b> = ½ temps</p>' +
+          '<p>Astuce : chaque figure vaut la <b>moitié</b> de la précédente. Plus la note est « remplie » et décorée de crochets, plus elle est courte !</p>'
         ),
         multipleChoiceStep('Quelle figure dure le plus longtemps ?', ['♩ Noire', '♪ Croche', '𝅝 Ronde', '𝅗𝅥 Blanche'], 2),
         multipleChoiceStep('Quelle figure dure le moins longtemps ?', ['♩ Noire', '♪ Croche', '𝅝 Ronde', '𝅗𝅥 Blanche'], 1),
         multipleChoiceStep('Combien de temps dure une noire (♩) ?', ['4 temps', '2 temps', '1 temps', '1/2 temps'], 2),
         multipleChoiceStep('Combien de blanches (𝅗𝅥) faut-il pour égaler une ronde (𝅝) ?', ['2', '3', '4', '8'], 0),
+        multipleChoiceStep('Combien de croches (♪) faut-il pour égaler une noire (♩) ?', ['2', '3', '4', '8'], 0),
+        infoStep(
+          '<p>La musique, c\'est aussi… du silence ! Chaque durée de note a son <b>silence</b> équivalent :</p>' +
+          '<p>𝄻 la <b>pause</b> = 4 temps (comme la ronde)<br>𝄼 la <b>demi-pause</b> = 2 temps (comme la blanche)<br>𝄽 le <b>soupir</b> = 1 temps (comme la noire)<br>𝄾 le <b>demi-soupir</b> = ½ temps (comme la croche)</p>' +
+          '<p>Un silence se « joue » aussi : on compte les temps sans produire de son.</p>'
+        ),
+        multipleChoiceStep('Quel silence dure 1 temps, comme la noire ?', ['𝄻 La pause', '𝄽 Le soupir', '𝄼 La demi-pause', '𝄾 Le demi-soupir'], 1),
+        multipleChoiceStep('Combien de temps dure une pause (𝄻) ?', ['1 temps', '2 temps', '4 temps', '8 temps'], 2),
+        multipleChoiceStep('Pendant un silence, que fait le musicien ?', ['Il s\'arrête de compter', 'Il compte les temps sans jouer', 'Il rejoue la note précédente', 'Il accélère'], 1),
       ];
     }
   },
   {
     id: 'final', icon: '🏆', title: 'Quiz final', clef: 'mixed',
-    summary: 'Un mélange de tout ce que tu as appris !',
+    summary: 'Le grand examen : tout ce que tu as appris !',
     steps() {
       const s = [];
-      s.push(infoStep('<p>Dernière étape : un quiz qui mélange couleurs, clavier, clé de Sol et clé de Fa. Bonne chance !</p>'));
+      s.push(infoStep('<p>Dernière étape : le <b>grand quiz</b> qui mélange tout — couleurs, clavier, théorie, clé de Sol, clé de Fa et rythme. Vise le sans-faute pour décrocher les 3 étoiles ! 🌟</p>'));
       pick(NOTES.map(n=>n.en), 3).forEach(l => s.push(listenIdentifyStep(l)));
-      pick(POOL_SOL, 4).forEach(n => s.push(staffIdentifyStep(n, 'sol')));
-      pick(POOL_FA, 4).forEach(n => s.push(staffIdentifyStep(n, 'fa')));
+      s.push(multipleChoiceStep('Quelle note se trouve sur la 2<sup>e</sup> ligne en clé de Sol ?', ['Fa', 'Sol', 'Do', 'Mi'], 1));
+      pick(POOL_SOL, 3).forEach(n => s.push(staffIdentifyStep(n, 'sol')));
+      s.push(multipleChoiceStep('Quelle note se trouve sur la 4<sup>e</sup> ligne en clé de Fa ?', ['Sol', 'Si', 'Fa', 'La'], 2));
+      pick(POOL_FA, 3).forEach(n => s.push(staffIdentifyStep(n, 'fa')));
+      s.push(multipleChoiceStep('Quelle figure vaut 2 temps ?', ['𝅝 Ronde', '♩ Noire', '𝅗𝅥 Blanche', '♪ Croche'], 2));
+      s.push(multipleChoiceStep('Comment s\'appelle la distance entre deux Do successifs ?', ['Une gamme', 'Un soupir', 'Une octave', 'Une portée'], 2));
       pick(NOTES.map(n=>n.en), 3).forEach(l => s.push(pianoFindStep(l)));
       return s;
     }
@@ -924,10 +1123,13 @@ function runSteps(container, steps, onFinish) {
     container.appendChild(body);
     const s = steps[idx];
     s.render(body, (isCorrect) => {
-      if (s.quiz && isCorrect) correctCount++;
+      if (s.quiz) {
+        recordAnswer(!!isCorrect, 10);
+        if (isCorrect) correctCount++;
+      }
       idx++;
       if (idx >= steps.length) {
-        onFinish(Math.round(100 * correctCount / quizTotal));
+        onFinish(Math.round(100 * correctCount / quizTotal), correctCount);
       } else {
         renderStep();
       }
@@ -952,22 +1154,32 @@ function openLesson(lessonIdx) {
   page.querySelector('#back-to-lessons').addEventListener('click', renderCoursPage);
   const runner = page.querySelector('#lesson-runner');
   const steps = lesson.steps();
-  runSteps(runner, steps, (pct) => {
+  runSteps(runner, steps, (pct, correctCount) => {
+    const firstTime = !progress.completed[lesson.id];
+    const prevScore = progress.scores[lesson.id] || 0;
     progress.completed[lesson.id] = true;
-    progress.scores[lesson.id] = pct;
+    progress.scores[lesson.id] = Math.max(prevScore, pct);
+    const bonus = pct === 100 ? 100 : 50;
+    awardXP(bonus);
     saveProgress(progress);
+    const xpGained = correctCount * 10 + bonus;
     const nextIdx = lessonIdx + 1;
     const hasNext = nextIdx < LESSONS.length;
     runner.innerHTML =
       '<div class="recap">' +
         '<div class="score">' + pct + '%</div>' +
+        starsHtml(starsFor(pct)) +
         '<p style="color:var(--muted);margin-top:.5rem;">Leçon terminée : ' + lesson.title + '</p>' +
+        '<div class="xp-gain">+' + xpGained + ' XP' + (pct === 100 ? ' · bonus sans-faute !' : '') + '</div>' +
+        (!firstTime && pct < prevScore ? '<p style="color:var(--muted);font-size:.82rem;margin-top:.3rem;">Ton meilleur score reste ' + prevScore + '%</p>' : '') +
         '<div class="recap-actions">' +
           '<button class="btn-secondary" id="recap-back">← Retour aux leçons</button>' +
+          '<button class="btn-secondary" id="recap-retry">🔁 Recommencer</button>' +
           (hasNext ? '<button class="btn-primary" id="recap-next">Leçon suivante →</button>' : '') +
         '</div>' +
       '</div>';
     runner.querySelector('#recap-back').addEventListener('click', renderCoursPage);
+    runner.querySelector('#recap-retry').addEventListener('click', () => openLesson(lessonIdx));
     if (hasNext) runner.querySelector('#recap-next').addEventListener('click', () => openLesson(nextIdx));
   });
 }
@@ -986,7 +1198,7 @@ function lessonCardHtml(lesson, idx) {
     '<div class="emoji">' + lesson.icon + '</div>' +
     '<h3>' + lesson.title + '</h3>' +
     '<p>' + lesson.summary + '</p>' +
-    (done ? '<span class="score-badge">Score : ' + score + '%</span>' : '') +
+    (done ? '<div style="margin-top:.5rem">' + starsHtml(starsFor(score)) + ' <span class="score-badge">' + score + '%</span></div>' : '') +
     '</div>';
 }
 function attachLessonCardHandlers(root) {
@@ -1159,11 +1371,12 @@ function renderPartitionsPage() {
         api.lock();
         totalCount++;
         const correct = letter === current.letter;
+        recordAnswer(correct, 5);
         if (correct) {
           correctCount++; streak++;
           g.classList.add('note-correct');
           const key = clef + '-' + level;
-          if (streak > (progress.bestStreak[key] || 0)) { progress.bestStreak[key] = streak; saveProgress(progress); }
+          if (streak > (progress.bestStreak[key] || 0)) { progress.bestStreak[key] = streak; saveProgress(progress); checkBadges(); }
           api.setCenter('✅', NOTE_BY_LETTER[current.letter].sf, '#4ade80');
           page.querySelector('#drill-feedback').innerHTML = '<span class="ok">✅ Bravo !</span>';
         } else {
@@ -1202,14 +1415,28 @@ function renderProgressionPage() {
     if (!l || !progress.completed[l.id]) return 0;
     return progress.scores[l.id] || 0;
   }
+  const li = levelInfo(progress.xp);
+  const badgeCount = Object.keys(progress.badges).length;
   page.innerHTML =
     '<h1 class="page-title">📈 Ta progression</h1>' +
     '<p class="page-sub">Suis ton avancement dans le parcours.</p>' +
     '<div class="grid grid-cols-4">' +
+      '<div class="card stat-card"><div class="num">⭐ ' + li.level + '</div><div class="lbl">' + li.name + (li.next !== null ? ' · ' + progress.xp + ' / ' + li.next + ' XP' : ' · niveau max !') + '</div></div>' +
       '<div class="card stat-card"><div class="num">' + doneCount + ' / ' + total + '</div><div class="lbl">Leçons terminées</div></div>' +
       '<div class="card stat-card"><div class="num">' + avgScore + '%</div><div class="lbl">Score moyen</div></div>' +
-      '<div class="card stat-card"><div class="num">' + Math.round(100*doneCount/total) + '%</div><div class="lbl">Parcours complété</div></div>' +
+      '<div class="card stat-card"><div class="num">' + progress.stats.correct + '</div><div class="lbl">Bonnes réponses</div></div>' +
     '</div>' +
+    '<div class="section-title">Badges (' + badgeCount + ' / ' + BADGES.length + ')</div>' +
+    '<div class="card"><div class="badge-grid">' +
+      BADGES.map(b => {
+        const owned = !!progress.badges[b.id];
+        return '<div class="badge-tile' + (owned ? '' : ' locked') + '">' +
+          '<div class="b-icon">' + b.icon + '</div>' +
+          '<div class="b-name">' + b.name + '</div>' +
+          '<div class="b-desc">' + b.desc + '</div>' +
+        '</div>';
+      }).join('') +
+    '</div></div>' +
     '<div class="section-title">Maîtrise par clé</div>' +
     '<div class="card clef-mastery">' +
       ['sol','fa','ut'].map(c => {
@@ -1221,8 +1448,10 @@ function renderProgressionPage() {
     '<div class="card"><p style="color:var(--muted);margin-bottom:1rem;font-size:.88rem;">Cela effacera toute ta progression enregistrée sur cet appareil.</p><button class="btn-secondary" id="reset-progress">🗑️ Réinitialiser ma progression</button></div>';
   page.querySelector('#reset-progress').addEventListener('click', () => {
     if (confirm('Réinitialiser toute ta progression ?')) {
-      progress = { completed: {}, scores: {}, bestStreak: {} };
+      localStorage.removeItem(STORAGE_KEY);
+      progress = loadProgress();
       saveProgress(progress);
+      updateXpWidget();
       renderProgressionPage();
     }
   });
@@ -1248,6 +1477,7 @@ document.getElementById('nav').addEventListener('click', (e) => {
   if (btn) showPage(btn.getAttribute('data-page'));
 });
 
+updateXpWidget();
 showPage('accueil');
 </script>
 </body>
