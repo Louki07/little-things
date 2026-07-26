@@ -395,33 +395,72 @@ const NOTE_BY_LETTER = Object.fromEntries(NOTES.map(n => [n.en, n]));
 const LETTER_SEMITONE = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
 const LETTER_INDEX = { C:0, D:1, E:2, F:3, G:4, A:5, B:6 };
 
+/**
+ * Convertit une couleur hexadécimale en composantes RVB.
+ * @param {string} hex - Couleur au format "#rrggbb".
+ * @returns {{r:number,g:number,b:number}} Composantes 0-255.
+ */
 function hexToRgb(hex) {
   const h = hex.replace('#','');
   return { r: parseInt(h.substring(0,2),16), g: parseInt(h.substring(2,4),16), b: parseInt(h.substring(4,6),16) };
 }
+/** Convertit des composantes RVB (0-255) en chaîne hexadécimale "#rrggbb". */
 function rgbToHex(r,g,b){ return '#' + [r,g,b].map(v => Math.round(v).toString(16).padStart(2,'0')).join(''); }
+/**
+ * Mélange linéairement deux couleurs hexadécimales.
+ * @param {string} hex1 - Première couleur ("#rrggbb").
+ * @param {string} hex2 - Seconde couleur ("#rrggbb").
+ * @param {number} [t=0.5] - Poids du mélange vers hex2, entre 0 et 1.
+ * @returns {string} Couleur mélangée ("#rrggbb").
+ */
 function mixColors(hex1, hex2, t) {
   t = t === undefined ? 0.5 : t;
   const a = hexToRgb(hex1), b = hexToRgb(hex2);
   return rgbToHex(a.r+(b.r-a.r)*t, a.g+(b.g-a.g)*t, a.b+(b.b-a.b)*t);
 }
+/**
+ * Choisit noir ou blanc pour un texte lisible sur la couleur donnée
+ * (luminance perçue, seuil 0,6).
+ * @param {string} hex - Couleur de fond ("#rrggbb").
+ * @returns {string} "#14121c" (sombre) ou "#ffffff" (clair).
+ */
 function contrastColor(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
   return lum > 0.6 ? '#14121c' : '#ffffff';
 }
+/**
+ * Couleur d'une note. Un dièse reçoit le mélange 50/50 de la couleur
+ * de sa note et de la suivante (ex. Do♯ = mélange Do/Ré).
+ * @param {string} letter - Lettre anglaise de la note ("C".."B").
+ * @param {boolean} sharp - true pour la version diésée.
+ * @returns {string} Couleur hexadécimale.
+ */
 function noteColor(letter, sharp) {
   if (!sharp) return NOTE_BY_LETTER[letter].color;
   const i = NOTE_ORDER.indexOf(letter);
   const next = NOTE_ORDER[(i+1) % 7];
   return mixColors(NOTE_BY_LETTER[letter].color, NOTE_BY_LETTER[next].color, 0.5);
 }
+/**
+ * Fréquence en hertz d'une note (tempérament égal, La4 = 440 Hz).
+ * @param {string} letter - Lettre anglaise ("C".."B").
+ * @param {number} octave - Octave scientifique (Do central = C4).
+ * @param {boolean} sharp - true pour la note diésée.
+ * @returns {number} Fréquence en Hz.
+ */
 function noteFreq(letter, octave, sharp) {
   const semi = LETTER_SEMITONE[letter] + (sharp ? 1 : 0);
   const semitonesFromA4 = (octave - 4) * 12 + (semi - 9);
   return 440 * Math.pow(2, semitonesFromA4 / 12);
 }
+/** Index diatonique absolu (7 notes par octave) — sert à positionner une note sur la portée. */
 function diatonicIndex(letter, octave) { return octave * 7 + LETTER_INDEX[letter]; }
+/**
+ * Liste ordonnée des 12 notes chromatiques (naturelles + dièses)
+ * avec leur couleur et leur libellé, pour le cercle à 12 segments.
+ * @returns {Array<{en:string,sharp:boolean,color:string,label:string}>}
+ */
 function chromaticList() {
   const list = [];
   NOTE_ORDER.forEach(l => {
@@ -432,6 +471,7 @@ function chromaticList() {
   });
   return list;
 }
+/** Mélange un tableau en place (Fisher-Yates) et le retourne. */
 function shuffle(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i+1));
@@ -439,15 +479,23 @@ function shuffle(arr) {
   }
   return arr;
 }
+/** Retourne n éléments tirés au hasard d'une copie du tableau (sans modification de l'original). */
 function pick(arr, n) { return shuffle(arr.slice()).slice(0, n); }
 
 /* ======================= AUDIO ======================= */
 let audioCtx = null;
+/** Crée (ou réveille) l'AudioContext partagé — à appeler depuis un geste utilisateur. */
 function ensureAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
+/**
+ * Joue une note façon « piano doux » : triangle + octave sinusoïdale,
+ * filtre passe-bas et enveloppe d'environ 1,1 s. Silencieux si le son
+ * est coupé dans les réglages.
+ * @param {number} freq - Fréquence en Hz (voir noteFreq).
+ */
 function playTone(freq) {
   if (typeof progress !== 'undefined' && !progress.settings.sound) return;
   const ctx = ensureAudio();
@@ -470,11 +518,21 @@ function playTone(freq) {
   osc1.start(now); osc2.start(now);
   osc1.stop(now + 1.15); osc2.stop(now + 1.15);
 }
+/**
+ * Joue une suite de notes espacées régulièrement.
+ * @param {Array<{letter:string,octave:number,sharp?:boolean}>} seq - Notes à jouer dans l'ordre.
+ * @param {number} [gap=380] - Espacement entre notes en millisecondes.
+ */
 function playSequence(seq, gap) {
   gap = gap || 380;
   seq.forEach((n, i) => setTimeout(() => playTone(noteFreq(n.letter, n.octave, !!n.sharp)), i * gap));
 }
 /* Petits sons d'interface : bonne réponse, erreur, victoire */
+/**
+ * Sons d'interface : "ok" (carillon), "ko" (buzz grave) ou "win" (fanfare).
+ * Silencieux si le son est coupé dans les réglages.
+ * @param {"ok"|"ko"|"win"} kind - Type d'effet.
+ */
 function playFx(kind) {
   if (typeof progress !== 'undefined' && !progress.settings.sound) return;
   const ctx = ensureAudio();
@@ -492,6 +550,7 @@ function playFx(kind) {
   else if (kind === 'ko') { beep(165, 0, 0.22, 'square', 0.09); beep(124, 0.12, 0.28, 'square', 0.09); }
   else if (kind === 'win') { beep(659.25, 0, 0.16); beep(783.99, 0.12, 0.16); beep(1046.5, 0.24, 0.4); }
 }
+/** Lance une pluie de confettis aux couleurs des notes en plein écran (retirée après ~3 s). */
 function burstConfetti() {
   const colors = NOTES.map(n => n.color);
   const box = document.createElement('div');
@@ -509,17 +568,29 @@ function burstConfetti() {
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 3400);
 }
+/** Démo audio : gamme de Do majeur montante (Do4 → Do5). Utilisée en onclick dans les leçons. */
 function playScaleDemo() {
   playSequence([
     {letter:'C',octave:4},{letter:'D',octave:4},{letter:'E',octave:4},{letter:'F',octave:4},
     {letter:'G',octave:4},{letter:'A',octave:4},{letter:'B',octave:4},{letter:'C',octave:5},
   ]);
 }
+/** Démo audio : deux Do à une octave d'écart (Do4 puis Do5). Utilisée en onclick dans les leçons. */
 function playOctaveDemo() {
   playSequence([{letter:'C',octave:4},{letter:'C',octave:5}], 650);
 }
 
 /* ======================= PIANO ======================= */
+/**
+ * Construit un clavier de piano cliquable dans le conteneur donné.
+ * Les touches reprennent les couleurs des notes (dièses = couleurs mélangées).
+ * @param {HTMLElement} container - Élément vidé puis rempli avec le clavier.
+ * @param {Object} [opts]
+ * @param {number} [opts.startOctave=4] - Première octave affichée.
+ * @param {number} [opts.octaves=2] - Nombre d'octaves (+ le Do final).
+ * @param {(letter:string,octave:number,sharp:boolean)=>void} [opts.onPlay] - Rappel à chaque touche jouée.
+ * @returns {{el:HTMLElement, whiteKeys:Array}} Le clavier et la liste des touches blanches.
+ */
 function buildPiano(container, opts) {
   opts = opts || {};
   const startOctave = opts.startOctave || 4;
@@ -563,6 +634,7 @@ function buildPiano(container, opts) {
   container.appendChild(wrap);
   return { el: wrap, whiteKeys: whiteKeys };
 }
+/** Branche une touche du piano : jouer la note, animer l'appui, notifier onPlay. */
 function bindKeyPlay(el, letter, octave, sharp, onPlay) {
   const trigger = (e) => {
     e.preventDefault();
@@ -580,6 +652,7 @@ const KB_WHITE_LETTERS = ['C','D','E','F','G','A','B','C','D','E'];
 const KB_BLACK = { KeyW:0, KeyE:1, KeyT:3, KeyY:4, KeyU:5, KeyO:7, KeyP:8 };
 let kbBaseOctave = 4;
 const kbPressed = new Set();
+/** Octave jouée par la touche clavier d'index idx (la 2e moitié de la rangée monte d'une octave). */
 function keyboardOctaveFor(idx) { return kbBaseOctave + (idx >= 7 ? 1 : 0); }
 document.addEventListener('keydown', (e) => {
   if (!document.getElementById('page-piano').classList.contains('active')) return;
@@ -597,22 +670,40 @@ document.addEventListener('keydown', (e) => {
   }
 });
 document.addEventListener('keyup', (e) => kbPressed.delete(e.code));
+/** Rafraîchit l'étiquette « Octave clavier : n » de la page Piano si elle est affichée. */
 function updatePianoOctaveLabel() {
   const lbl = document.getElementById('piano-octave-label');
   if (lbl) lbl.textContent = 'Octave clavier : ' + kbBaseOctave;
 }
 
 /* ======================= CERCLE DES NOTES (anneau en segments) ======================= */
+/** Convertit (rayon, angle en degrés — 0° en haut, sens horaire) en coordonnées cartésiennes. */
 function polarToCartesian(cx, cy, r, angleDeg) {
   const rad = (angleDeg - 90) * Math.PI / 180;
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
+/** Chemin SVG d'un arc de cercle entre deux angles (pour les segments de l'anneau). */
 function arcPath(cx, cy, r, startAngle, endAngle) {
   const start = polarToCartesian(cx, cy, r, startAngle);
   const end = polarToCartesian(cx, cy, r, endAngle);
   const largeArc = (endAngle - startAngle) > 180 ? 1 : 0;
   return 'M ' + start.x + ' ' + start.y + ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 ' + end.x + ' ' + end.y;
 }
+/**
+ * Construit le cercle des notes : un anneau de segments colorés cliquables
+ * avec un libellé central. Cliquer un segment joue la note et le sélectionne.
+ * @param {HTMLElement} container - Élément vidé puis rempli avec le SVG.
+ * @param {Object} [opts]
+ * @param {number} [opts.size=380] - Côté du SVG en pixels.
+ * @param {boolean} [opts.showSharps=false] - true pour les 12 notes chromatiques.
+ * @param {string[]} [opts.pool] - Lettres à garder vives ; les autres sont estompées.
+ * @param {boolean} [opts.neutral=false] - true pour un anneau gris (mode sans couleurs).
+ * @param {(letter:string,sharp:boolean,node:SVGGElement,api:Object)=>void} [opts.onSelect]
+ *        Rappel de sélection ; reçoit aussi l'API ci-dessous.
+ * @returns {{lock:Function,getNode:Function,setCenter:Function}} API du cercle :
+ *          lock() fige les clics, getNode(lettre,dièse) renvoie un segment,
+ *          setCenter(texte,sousTexte,couleur) met à jour le centre.
+ */
 function buildCircleSVG(container, opts) {
   opts = opts || {};
   const size = opts.size || 380;
@@ -693,12 +784,27 @@ const CLEF_REF = {
 const CLEF_GLYPH = { sol: '𝄞', fa: '𝄢', ut: '𝄡' };
 const CLEF_NAME = { sol: 'Clé de Sol', fa: 'Clé de Fa', ut: "Clé d'Ut" };
 
+/**
+ * Positions (index de demi-interlignes) des lignes supplémentaires à tracer
+ * pour une note en dehors de la portée (pos 0 = 1re ligne, 8 = 5e ligne).
+ * @param {number} pos - Position diatonique relative à la 1re ligne.
+ * @returns {number[]} Positions paires des petites lignes à dessiner.
+ */
 function ledgerPositions(pos) {
   const arr = [];
   if (pos < 0) for (let p = -2; p >= pos; p -= 2) arr.push(p);
   else if (pos > 8) for (let p = 10; p <= pos; p += 2) arr.push(p);
   return arr;
 }
+/**
+ * Génère le SVG d'une portée : 5 lignes, glyphe de clé, notes colorées
+ * (ellipses inclinées) et lignes supplémentaires si besoin.
+ * @param {Object} [opts]
+ * @param {"sol"|"fa"|"ut"} [opts.clef="sol"] - Clé affichée (référence via CLEF_REF).
+ * @param {Array<{letter:string,octave:number,color?:string}>} [opts.notes] - Notes à placer.
+ * @param {number} [opts.width] - Largeur imposée (sinon calculée d'après le nombre de notes).
+ * @returns {string} Balisage SVG prêt à injecter en innerHTML.
+ */
 function buildStaffSVG(opts) {
   opts = opts || {};
   const clef = opts.clef || 'sol';
@@ -740,6 +846,13 @@ function buildStaffSVG(opts) {
 
 /* ======================= PROGRESSION (localStorage) ======================= */
 const STORAGE_KEY = 'solfege-progress-v1';
+/**
+ * Charge la progression depuis localStorage en fusionnant avec les valeurs
+ * par défaut (robuste aux anciens formats : chaque nouveau champ retombe
+ * sur son défaut).
+ * @returns {Object} Progression : completed, scores, bestStreak, xp,
+ *          badges, stats, practice (options d'entraînement), settings.
+ */
 function loadProgress() {
   const empty = {
     completed: {}, scores: {}, bestStreak: {}, xp: 0, badges: {},
@@ -760,6 +873,7 @@ function loadProgress() {
   } catch (e) {}
   return empty;
 }
+/** Sérialise la progression dans localStorage (clé STORAGE_KEY). */
 function saveProgress(p) { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }
 let progress = loadProgress();
 
@@ -776,6 +890,13 @@ const LEVELS = [
   { xp: 2500, name: 'Prodige' },
   { xp: 3200, name: 'Légende' },
 ];
+/**
+ * Niveau correspondant à un total d'XP, d'après les paliers LEVELS.
+ * @param {number} xp - XP cumulée.
+ * @returns {{level:number,name:string,pct:number,next:?number}}
+ *          Niveau (1-10), son nom, la progression vers le suivant en %,
+ *          et le seuil suivant (null au niveau max).
+ */
 function levelInfo(xp) {
   let i = 0;
   while (i + 1 < LEVELS.length && xp >= LEVELS[i+1].xp) i++;
@@ -801,6 +922,7 @@ const BADGES = [
   { id: 'niveau-5',         icon: '⭐', name: 'Étoile montante',   desc: 'Atteindre le niveau 5',                       test: p => levelInfo(p.xp).level >= 5 },
   { id: 'parcours-complet', icon: '🏆', name: 'Maître du solfège', desc: 'Terminer toutes les leçons',                  test: p => LESSONS.every(l => p.completed[l.id]) },
 ];
+/** Affiche une notification éphémère (badge, niveau…) en bas à droite pendant ~3,5 s. */
 function showToast(icon, title, desc) {
   const box = document.getElementById('toast-box');
   const t = document.createElement('div');
@@ -809,6 +931,7 @@ function showToast(icon, title, desc) {
   box.appendChild(t);
   setTimeout(() => { t.classList.add('fade-out'); setTimeout(() => t.remove(), 450); }, 3500);
 }
+/** Attribue tous les badges dont la condition est remplie et pas encore possédés (avec toast). */
 function checkBadges() {
   BADGES.forEach(b => {
     if (!progress.badges[b.id] && b.test(progress)) {
@@ -817,6 +940,11 @@ function checkBadges() {
     }
   });
 }
+/**
+ * Ajoute de l'XP, annonce un éventuel passage de niveau, vérifie les badges,
+ * sauvegarde et met à jour le widget d'en-tête.
+ * @param {number} n - XP à ajouter.
+ */
 function awardXP(n) {
   const before = levelInfo(progress.xp).level;
   progress.xp += n;
@@ -826,11 +954,18 @@ function awardXP(n) {
   saveProgress(progress);
   updateXpWidget();
 }
+/**
+ * Comptabilise une réponse de quiz dans les statistiques globales et
+ * attribue l'XP si elle est correcte.
+ * @param {boolean} correct - La réponse était-elle juste ?
+ * @param {number} xpValue - XP rapportée par une bonne réponse (10 leçon, 5 entraînement).
+ */
 function recordAnswer(correct, xpValue) {
   progress.stats.answered++;
   if (correct) { progress.stats.correct++; awardXP(xpValue); }
   else { checkBadges(); saveProgress(progress); }
 }
+/** Rafraîchit le widget niveau/XP de l'en-tête. */
 function updateXpWidget() {
   const w = document.getElementById('xp-widget');
   if (!w) return;
@@ -839,7 +974,9 @@ function updateXpWidget() {
     '<span class="xp-bar"><span class="xp-fill" style="width:' + li.pct + '%"></span></span>' +
     '<span class="xp-num">' + progress.xp + ' XP</span>';
 }
+/** Nombre d'étoiles pour un score de leçon : 3 à 100 %, 2 dès 70 %, sinon 1. */
 function starsFor(score) { return score >= 100 ? 3 : (score >= 70 ? 2 : 1); }
+/** Rangée de 3 étoiles (pleines/éteintes) en HTML pour cartes et récaps. */
 function starsHtml(count, big) {
   let s = '';
   for (let i = 1; i <= 3; i++) s += '<span class="' + (i <= count ? '' : 'off') + '">★</span>';
@@ -847,12 +984,24 @@ function starsHtml(count, big) {
 }
 
 /* ======================= ÉTAPES DE LEÇON (générateurs) ======================= */
+/**
+ * Étape de leçon purement informative (non notée) avec bouton « Continuer ».
+ * @param {string} html - Contenu HTML du cours.
+ * @returns {{quiz:false,render:Function}} Étape consommable par runSteps.
+ */
 function infoStep(html) {
   return { quiz: false, render(body, next) {
     body.innerHTML = '<div class="lesson-info">' + html + '</div><div class="step-nav"><button class="btn-primary continue-btn">Continuer →</button></div>';
     body.querySelector('.continue-btn').addEventListener('click', () => next());
   }};
 }
+/**
+ * Étape quiz « écoute » : la note est jouée, l'élève clique la bonne
+ * couleur sur le cercle des notes.
+ * @param {string} letter - Lettre attendue ("C".."B").
+ * @param {string[]} [pool] - Lettres actives sur le cercle (les autres estompées).
+ * @returns {{quiz:true,render:Function}} Étape consommable par runSteps.
+ */
 function listenIdentifyStep(letter, pool) {
   return { quiz: true, render(body, next) {
     body.innerHTML = '<div class="quiz-prompt">🔊 Écoute la note et touche la bonne couleur sur le cercle</div>' +
@@ -883,6 +1032,13 @@ function listenIdentifyStep(letter, pool) {
     playTone(noteFreq(letter, 4, false));
   }};
 }
+/**
+ * Étape quiz « clavier » : retrouver la note demandée sur un mini-piano.
+ * Les mauvaises touches ne terminent pas l'étape (essais illimités,
+ * mais la 1re réponse compte pour le score).
+ * @param {string} letter - Lettre attendue ("C".."B").
+ * @returns {{quiz:true,render:Function}} Étape consommable par runSteps.
+ */
 function pianoFindStep(letter) {
   return { quiz: true, render(body, next) {
     const target = NOTE_BY_LETTER[letter];
@@ -904,6 +1060,14 @@ function pianoFindStep(letter) {
     }});
   }};
 }
+/**
+ * Étape quiz « lecture » : identifier sur le cercle la note affichée
+ * sur la portée dans la clé donnée.
+ * @param {{letter:string,octave:number}} note - Note affichée.
+ * @param {"sol"|"fa"|"ut"} clef - Clé de lecture.
+ * @param {string[]} [pool] - Lettres actives sur le cercle.
+ * @returns {{quiz:true,render:Function}} Étape consommable par runSteps.
+ */
 function staffIdentifyStep(note, clef, pool) {
   return { quiz: true, render(body, next) {
     const staff = buildStaffSVG({ clef: clef, notes: [{ letter: note.letter, octave: note.octave, color: noteColor(note.letter, false) }] });
@@ -932,6 +1096,13 @@ function staffIdentifyStep(note, clef, pool) {
     });
   }};
 }
+/**
+ * Étape quiz QCM (théorie). En cas d'erreur, la bonne option est révélée.
+ * @param {string} promptHtml - Question (HTML autorisé).
+ * @param {string[]} options - Libellés des choix.
+ * @param {number} correctIndex - Index de la bonne réponse.
+ * @returns {{quiz:true,render:Function}} Étape consommable par runSteps.
+ */
 function multipleChoiceStep(promptHtml, options, correctIndex) {
   return { quiz: true, render(body, next) {
     body.innerHTML = '<div class="quiz-prompt">' + promptHtml + '</div><div class="answer-row"></div><div class="feedback"></div>';
@@ -957,13 +1128,16 @@ function multipleChoiceStep(promptHtml, options, correctIndex) {
 }
 
 /* ======================= DÉFINITION DES LEÇONS ======================= */
+/** Légende pastilles couleur → nom de note ; limitée aux lettres données si fourni. */
 function legendHtml(letters) {
   const list = letters ? NOTES.filter(n => letters.includes(n.en)) : NOTES;
   return '<div class="swatch-row">' + list.map(n =>
     '<span class="swatch"><span class="dot" style="background:' + n.color + '"></span>' + n.sf + ' (' + n.en + ')</span>'
   ).join('') + '</div>';
 }
+/** Raccourci : ["C4","D4"] → [{letter:"C",octave:4}, …] pour définir les paliers. */
 function N(list) { return list.map(s => ({ letter: s[0], octave: +s[1] })); }
+/** Lettres uniques d'un palier de notes (pour le pool du cercle de réponse). */
 function tierLetters(tierNotes) { return Array.from(new Set(tierNotes.map(n => n.letter))); }
 
 // Chaque clé est apprise par paliers progressifs : d'abord les notes proches
@@ -1204,12 +1378,21 @@ const LESSONS = [
   },
 ];
 
+/** Une leçon est débloquée si c'est la première ou si la précédente est terminée. */
 function isLessonUnlocked(idx) {
   if (idx === 0) return true;
   return !!progress.completed[LESSONS[idx-1].id];
 }
 
 /* ======================= MOTEUR DE LEÇON ======================= */
+/**
+ * Moteur de leçon : enchaîne les étapes dans le conteneur avec barre de
+ * progression et compteur, comptabilise les bonnes réponses (10 XP chacune).
+ * @param {HTMLElement} container - Conteneur de rendu (vidé à chaque étape).
+ * @param {Array<{quiz:boolean,render:Function}>} steps - Étapes à dérouler.
+ * @param {(pct:number,correctCount:number)=>void} onFinish - Appelé à la fin
+ *        avec le score en % (sur les seules étapes quiz) et le nombre de bonnes réponses.
+ */
 function runSteps(container, steps, onFinish) {
   let idx = 0, correctCount = 0;
   const quizTotal = steps.filter(s => s.quiz).length || 1;
@@ -1241,6 +1424,12 @@ function runSteps(container, steps, onFinish) {
   renderStep();
 }
 
+/**
+ * Ouvre et déroule une leçon (si débloquée) dans la page Cours, puis
+ * affiche le récapitulatif : score, étoiles, XP gagnée (bonus 100 si
+ * sans-faute, sinon 50), confettis à 100 %, et navigation.
+ * @param {number} lessonIdx - Index dans LESSONS.
+ */
 function openLesson(lessonIdx) {
   const lesson = LESSONS[lessonIdx];
   if (!isLessonUnlocked(lessonIdx)) return;
@@ -1291,6 +1480,7 @@ function openLesson(lessonIdx) {
 }
 
 /* ======================= PAGES ======================= */
+/** HTML d'une carte de leçon (état verrouillé/fait, étoiles et meilleur score). */
 function lessonCardHtml(lesson, idx) {
   const unlocked = isLessonUnlocked(idx);
   const done = !!progress.completed[lesson.id];
@@ -1307,6 +1497,7 @@ function lessonCardHtml(lesson, idx) {
     (done ? '<div style="margin-top:.5rem">' + starsHtml(starsFor(score)) + ' <span class="score-badge">' + score + '%</span></div>' : '') +
     '</div>';
 }
+/** Branche le clic des cartes de leçon (ouvre la leçon si débloquée). */
 function attachLessonCardHandlers(root) {
   root.querySelectorAll('.lesson-card').forEach(el => {
     el.addEventListener('click', () => {
@@ -1318,6 +1509,7 @@ function attachLessonCardHandlers(root) {
   });
 }
 
+/** Page Accueil : héros avec CTA « Continuer », accès rapides et grille des leçons. */
 function renderAccueilPage() {
   const page = document.getElementById('page-accueil');
   const total = LESSONS.length;
@@ -1350,6 +1542,7 @@ function renderAccueilPage() {
   attachLessonCardHandlers(page);
 }
 
+/** Page Cercle des notes : anneau interactif 7/12 notes et légende. */
 function renderCerclePage() {
   const page = document.getElementById('page-cercle');
   page.innerHTML =
@@ -1375,6 +1568,7 @@ function renderCerclePage() {
   });
 }
 
+/** Page Piano : clavier 2 octaves + rappels des raccourcis clavier. */
 function renderPianoPage() {
   const page = document.getElementById('page-piano');
   page.innerHTML =
@@ -1394,11 +1588,19 @@ function renderPianoPage() {
 /* ======================= LECTURE DE PARTITIONS (entraînement libre) ======================= */
 const PRACTICE_TIERS = { sol: SOL_TIERS, fa: FA_TIERS, ut: UT_TIERS };
 const PRACTICE_CLEF_LESSON = { sol: 'cle-sol', fa: 'cle-fa', ut: 'cle-ut' };
+/** Une clé est jouable en entraînement quand sa leçon est terminée. */
 function isClefUnlocked(clef) { return !!progress.completed[PRACTICE_CLEF_LESSON[clef]]; }
+/** Notes jouables pour une clé au niveau donné : concaténation des paliers 1..level. */
 function practicePoolForLevel(clef, level) { return [].concat(...PRACTICE_TIERS[clef].slice(0, level)); }
 
 const PRACTICE_TARGETS = [10, 20, 50, 0]; // 0 = libre (sans objectif)
 const PRACTICE_LIVES = [1, 3, 5, 0];      // 0 = illimité
+/**
+ * Page Partitions (entraînement noté) : choix de clé → options de partie
+ * (objectif de points, vies, couleurs portée/roue — persistées) et niveau
+ * → exercice en boucle → écran de victoire (bonus XP = objectif × 2,
+ * confettis) ou de défaite. Gère série, record et précision.
+ */
 function renderPartitionsPage() {
   const page = document.getElementById('page-partitions');
   let clef = null, level = null, current = null;
@@ -1610,6 +1812,7 @@ function renderPartitionsPage() {
   renderClefSelect();
 }
 
+/** Page Cours : grille des leçons avec progression. */
 function renderCoursPage() {
   const page = document.getElementById('page-cours');
   page.innerHTML =
@@ -1619,6 +1822,7 @@ function renderCoursPage() {
   attachLessonCardHandlers(page);
 }
 
+/** Page Progression : niveau/XP, badges, maîtrise par clé et réinitialisation. */
 function renderProgressionPage() {
   const page = document.getElementById('page-progression');
   const total = LESSONS.length;
@@ -1681,6 +1885,11 @@ const PAGE_RENDERERS = {
   cours: renderCoursPage,
   progression: renderProgressionPage,
 };
+/**
+ * Routeur : affiche la page demandée, met à jour la navigation, re-rend le
+ * contenu, remonte en haut et mémorise la page pour la prochaine visite.
+ * @param {"accueil"|"cercle"|"piano"|"partitions"|"cours"|"progression"} id
+ */
 function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === id));
@@ -1695,6 +1904,7 @@ document.getElementById('nav').addEventListener('click', (e) => {
 });
 
 /* Bouton son */
+/** Synchronise l'icône du bouton son (🔊/🔇) avec le réglage. */
 function updateSoundBtn() {
   document.getElementById('sound-btn').textContent = progress.settings.sound ? '🔊' : '🔇';
 }
