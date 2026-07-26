@@ -1,1257 +1,1017 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SkillForge — Suivi de Compétences</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <style>
-    :root {
-      --bg: #080b14;
-      --bg2: #0d1120;
-      --surface: rgba(255,255,255,0.04);
-      --surface2: rgba(255,255,255,0.07);
-      --border: rgba(255,255,255,0.08);
-      --text: #e2e8f0;
-      --muted: #7c8a9e;
-      --purple: #8b5cf6;
-      --purple-light: #a78bfa;
-      --cyan: #06b6d4;
-      --pink: #ec4899;
-      --orange: #f97316;
-      --green: #10b981;
-      --blue: #3b82f6;
-      --yellow: #eab308;
-      --red: #ef4444;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      overflow-x: hidden;
-    }
-    /* Background blobs */
-    body::before {
-      content: '';
-      position: fixed; top: -20%; left: -10%;
-      width: 60vw; height: 60vw;
-      background: radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%);
-      pointer-events: none; z-index: 0;
-    }
-    body::after {
-      content: '';
-      position: fixed; bottom: -20%; right: -10%;
-      width: 50vw; height: 50vw;
-      background: radial-gradient(circle, rgba(6,182,212,0.1) 0%, transparent 70%);
-      pointer-events: none; z-index: 0;
-    }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Solfège en couleurs — Apprendre la musique</title>
+<style>
+  :root {
+    --bg: #0b0d14;
+    --bg2: #11141f;
+    --surface: rgba(255,255,255,0.045);
+    --surface2: rgba(255,255,255,0.08);
+    --border: rgba(255,255,255,0.09);
+    --text: #e7ecf5;
+    --muted: #8a93a6;
+    --accent: #8b5cf6;
+    --accent2: #06b6d4;
+    --ok: #22c55e;
+    --ko: #ef4444;
+    --do: #ef4444;
+    --re: #f97316;
+    --mi: #eab308;
+    --fa: #22c55e;
+    --sol: #14b8a6;
+    --la: #3b82f6;
+    --si: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  body::before {
+    content: ''; position: fixed; top: -25%; left: -10%;
+    width: 60vw; height: 60vw;
+    background: radial-gradient(circle, rgba(139,92,246,0.14) 0%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+  body::after {
+    content: ''; position: fixed; bottom: -25%; right: -10%;
+    width: 55vw; height: 55vw;
+    background: radial-gradient(circle, rgba(6,182,212,0.12) 0%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
 
-    /* ——— Layout ——— */
-    .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+  header {
+    padding: 1rem 1.5rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11,13,20,0.85);
+    backdrop-filter: blur(20px);
+    position: sticky; top: 0; z-index: 100;
+    flex-wrap: wrap;
+  }
+  .logo { font-size: 1.35rem; font-weight: 800; display:flex; align-items:center; gap:.5rem; letter-spacing:-.5px; }
+  .logo span {
+    background: linear-gradient(135deg, #f97316, #a855f7, #06b6d4);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  nav { display: flex; gap: 0.25rem; flex-wrap: wrap; }
+  .nav-btn {
+    background: none; border: none; color: var(--muted);
+    padding: 0.55rem 1rem; border-radius: 8px;
+    font-size: 0.88rem; cursor: pointer; transition: all .15s;
+    font-weight: 600;
+  }
+  .nav-btn:hover { color: var(--text); background: var(--surface2); }
+  .nav-btn.active {
+    color: var(--text);
+    background: linear-gradient(135deg, rgba(139,92,246,0.25), rgba(6,182,212,0.18));
+    border: 1px solid rgba(139,92,246,0.35);
+  }
 
-    /* ——— Header ——— */
-    header {
-      padding: 1rem 2rem;
-      display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 1px solid var(--border);
-      background: rgba(8,11,20,0.8);
-      backdrop-filter: blur(20px);
-      position: sticky; top: 0; z-index: 100;
-    }
-    .logo {
-      font-size: 1.4rem; font-weight: 800;
-      background: linear-gradient(135deg, var(--purple-light), var(--cyan));
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      letter-spacing: -0.5px;
-    }
-    .logo span { font-weight: 400; opacity: .6; }
-    nav { display: flex; gap: 0.25rem; }
-    .nav-btn {
-      background: none; border: none; color: var(--muted);
-      padding: 0.5rem 1.1rem; border-radius: 8px;
-      font-size: 0.9rem; cursor: pointer; transition: all .2s;
-      font-weight: 500;
-    }
-    .nav-btn:hover { color: var(--text); background: var(--surface2); }
-    .nav-btn.active {
-      color: var(--text);
-      background: linear-gradient(135deg, rgba(139,92,246,0.2), rgba(6,182,212,0.15));
-      border: 1px solid rgba(139,92,246,0.3);
-    }
-    .header-timer {
-      display: flex; align-items: center; gap: 0.7rem;
-      padding: 0.4rem 1rem; border-radius: 20px;
-      background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3);
-      font-size: 0.85rem; font-weight: 600; color: var(--green);
-      cursor: pointer; transition: all .2s;
-      display: none;
-    }
-    .header-timer.active { display: flex; }
-    .header-timer .dot { width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.5s infinite; }
-    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+  .page { display: none; padding: 1.75rem 1.5rem 3rem; max-width: 1200px; margin: 0 auto; width: 100%; }
+  .page.active { display: block; }
 
-    /* ——— Pages ——— */
-    .page { display: none; padding: 2rem; max-width: 1400px; margin: 0 auto; width: 100%; }
-    .page.active { display: block; }
+  h1.page-title { font-size: 1.6rem; margin-bottom: .35rem; }
+  p.page-sub { color: var(--muted); margin-bottom: 1.5rem; font-size: .95rem; }
 
-    /* ——— Stat cards ——— */
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .stat-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 1.25rem 1.5rem;
-      position: relative; overflow: hidden;
-      transition: transform .2s, border-color .2s;
-    }
-    .stat-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.15); }
-    .stat-card::before {
-      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-      background: var(--accent-color, linear-gradient(90deg, var(--purple), var(--cyan)));
-      border-radius: 16px 16px 0 0;
-    }
-    .stat-icon { font-size: 1.8rem; margin-bottom: 0.5rem; }
-    .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.3rem; }
-    .stat-value { font-size: 1.8rem; font-weight: 800; line-height: 1; }
-    .stat-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.3rem; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.4rem;
+  }
+  .grid { display: grid; gap: 1rem; }
+  .grid-cols-2 { grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); }
+  .grid-cols-4 { grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); }
 
-    /* ——— Section titles ——— */
-    .section-title {
-      font-size: 1.1rem; font-weight: 700; margin-bottom: 1rem;
-      display: flex; align-items: center; gap: 0.5rem;
-    }
-    .section-title::after {
-      content: ''; flex: 1; height: 1px;
-      background: linear-gradient(90deg, var(--border), transparent);
-    }
+  .btn-primary, .btn-secondary {
+    border: none; border-radius: 10px; padding: .65rem 1.3rem; font-weight: 700;
+    font-size: .9rem; cursor: pointer; transition: all .15s;
+  }
+  .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: rgba(255,255,255,.12); }
 
-    /* ——— Active timer banner ——— */
-    #active-banner {
-      background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.08));
-      border: 1px solid rgba(16,185,129,0.25);
-      border-radius: 16px; padding: 1.25rem 1.5rem;
-      margin-bottom: 2rem; display: none;
-      align-items: center; justify-content: space-between;
-      gap: 1rem;
-    }
-    #active-banner.visible { display: flex; }
-    .banner-left { display: flex; align-items: center; gap: 1rem; }
-    .banner-icon { font-size: 2rem; }
-    .banner-info h3 { font-size: 1rem; font-weight: 700; }
-    .banner-info p { font-size: 0.8rem; color: var(--muted); }
-    .banner-time {
-      font-size: 2rem; font-weight: 900; font-variant-numeric: tabular-nums;
-      background: linear-gradient(135deg, var(--green), var(--cyan));
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
-    .banner-actions { display: flex; gap: 0.5rem; }
+  /* ——— Home ——— */
+  .hero {
+    background: linear-gradient(135deg, rgba(139,92,246,0.16), rgba(6,182,212,0.1));
+    border: 1px solid var(--border); border-radius: 20px;
+    padding: 2rem; margin-bottom: 1.75rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap;
+  }
+  .hero h1 { font-size: 1.6rem; margin-bottom: .4rem; }
+  .hero p { color: var(--muted); max-width: 480px; font-size: .92rem; }
+  .progress-ring-wrap { display:flex; flex-direction:column; align-items:center; gap:.3rem; }
+  .progress-ring-num { font-size: 1.4rem; font-weight: 800; }
+  .progress-ring-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 
-    /* ——— Skill Cards ——— */
-    .skills-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
-    .search-bar {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 0.5rem 1rem;
-      color: var(--text); font-size: 0.9rem; width: 220px;
-      outline: none; transition: border-color .2s;
-    }
-    .search-bar:focus { border-color: var(--purple); }
-    .search-bar::placeholder { color: var(--muted); }
+  .section-title { font-size: 1.05rem; font-weight: 700; margin: 1.75rem 0 .9rem; }
 
-    .skills-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
-    .skill-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 20px; padding: 1.5rem;
-      position: relative; overflow: hidden;
-      transition: transform .25s, box-shadow .25s, border-color .25s;
-      cursor: default;
-    }
-    .skill-card:hover { transform: translateY(-3px); box-shadow: 0 8px 40px rgba(0,0,0,0.4); border-color: rgba(255,255,255,0.14); }
-    .skill-card.running { border-color: rgba(16,185,129,0.4); box-shadow: 0 0 0 2px rgba(16,185,129,0.1); }
-    .skill-glow {
-      position: absolute; top: -30px; right: -30px;
-      width: 120px; height: 120px; border-radius: 50%;
-      opacity: 0.15; filter: blur(30px);
-    }
-    .skill-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1rem; }
-    .skill-icon-wrap {
-      width: 50px; height: 50px; border-radius: 14px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.6rem;
-    }
-    .skill-menu-btn {
-      background: none; border: none; color: var(--muted);
-      cursor: pointer; padding: 4px; border-radius: 6px; font-size: 1rem;
-      transition: color .2s, background .2s;
-    }
-    .skill-menu-btn:hover { color: var(--text); background: var(--surface2); }
-    .skill-name { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.2rem; }
-    .skill-category { font-size: 0.75rem; color: var(--muted); }
+  .quick-card {
+    display:flex; align-items:center; gap: 1rem; padding: 1.2rem;
+    background: var(--surface); border:1px solid var(--border); border-radius: 16px;
+    cursor: pointer; transition: all .15s;
+  }
+  .quick-card:hover { background: var(--surface2); transform: translateY(-2px); }
+  .quick-card .emoji { font-size: 2rem; }
+  .quick-card h3 { font-size: 1rem; margin-bottom: .2rem; }
+  .quick-card p { font-size: .82rem; color: var(--muted); }
 
-    .level-badge {
-      display: inline-flex; align-items: center; gap: 0.3rem;
-      padding: 0.2rem 0.7rem; border-radius: 20px;
-      font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.05em; margin: 0.6rem 0;
-    }
-    .skill-time-row { display: flex; justify-content: space-between; align-items: center; margin: 0.75rem 0 0.5rem; }
-    .skill-total-time { font-size: 1.3rem; font-weight: 800; }
-    .skill-xp { font-size: 0.78rem; color: var(--muted); }
+  /* ——— Lesson cards ——— */
+  .lesson-card {
+    position: relative; padding: 1.3rem; border-radius: 16px;
+    background: var(--surface); border: 1px solid var(--border);
+    cursor: pointer; transition: all .15s; overflow: hidden;
+  }
+  .lesson-card:hover:not(.locked) { transform: translateY(-3px); background: var(--surface2); }
+  .lesson-card.locked { opacity: .45; cursor: not-allowed; }
+  .lesson-card.done { border-color: rgba(34,197,94,.5); }
+  .lesson-card .num { font-size: .72rem; color: var(--muted); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .lesson-card .emoji { font-size: 1.8rem; margin: .4rem 0; }
+  .lesson-card h3 { font-size: 1.02rem; margin-bottom: .3rem; }
+  .lesson-card p { font-size: .82rem; color: var(--muted); line-height: 1.4; }
+  .lesson-card .status { position: absolute; top: 1rem; right: 1rem; font-size: 1.1rem; }
+  .lesson-card .score-badge {
+    margin-top: .6rem; display: inline-block; font-size: .74rem; font-weight: 700;
+    padding: .2rem .55rem; border-radius: 999px; background: rgba(34,197,94,.15); color: #4ade80;
+  }
 
-    .progress-bar-wrap { margin: 0.4rem 0 1rem; }
-    .progress-bar-track { background: rgba(255,255,255,0.07); border-radius: 6px; height: 7px; overflow: hidden; }
-    .progress-bar-fill { height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(0.4,0,0.2,1); }
-    .progress-label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-top: 0.3rem; }
+  /* ——— Circle page ——— */
+  .circle-wrap { display:flex; flex-direction: column; align-items:center; gap: 1.25rem; }
+  .circle-svg-box { display:flex; justify-content:center; }
+  .note-node circle { transition: stroke .15s, filter .15s; }
+  .note-node:hover circle { stroke: #fff; }
+  .note-node.sel circle { stroke:#fff; stroke-width:4; filter: drop-shadow(0 0 12px rgba(255,255,255,.7)); }
+  .circle-info {
+    min-height: 64px; text-align:center; font-size: .95rem; color: var(--muted);
+  }
+  .circle-info b { color: var(--text); }
+  .legend { display:flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+  .legend-item { display:flex; align-items:center; gap:.4rem; font-size:.82rem; background:var(--surface); border:1px solid var(--border); padding:.35rem .7rem; border-radius:999px; }
+  .legend-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink:0; }
 
-    .skill-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
-    .btn {
-      border: none; border-radius: 10px; padding: 0.5rem 1rem;
-      font-size: 0.85rem; font-weight: 600; cursor: pointer;
-      transition: all .2s; display: flex; align-items: center; gap: 0.4rem;
-    }
-    .btn-primary { background: linear-gradient(135deg, var(--purple), #6d28d9); color: #fff; }
-    .btn-primary:hover { transform: scale(1.03); box-shadow: 0 4px 20px rgba(139,92,246,0.4); }
-    .btn-success { background: linear-gradient(135deg, var(--green), #059669); color: #fff; }
-    .btn-success:hover { transform: scale(1.03); box-shadow: 0 4px 20px rgba(16,185,129,0.4); }
-    .btn-danger { background: rgba(239,68,68,0.12); color: var(--red); border: 1px solid rgba(239,68,68,0.2); }
-    .btn-danger:hover { background: rgba(239,68,68,0.2); }
-    .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
-    .btn-ghost:hover { background: rgba(255,255,255,0.1); }
-    .btn-stop { background: rgba(239,68,68,0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.25); }
-    .btn-stop:hover { background: rgba(239,68,68,0.25); }
-    .btn-full { flex: 1; justify-content: center; }
+  /* ——— Piano ——— */
+  .piano-page-wrap { display:flex; flex-direction:column; gap: 1rem; }
+  .piano-controls { display:flex; gap: .6rem; flex-wrap: wrap; align-items:center; }
+  .piano-hint { font-size: .8rem; color: var(--muted); }
+  .piano-scroll { overflow-x: auto; padding-bottom: .5rem; }
+  .piano { position: relative; display: flex; height: 190px; min-width: 640px; user-select:none; }
+  .key { border: none; outline: none; -webkit-tap-highlight-color: transparent; }
+  .key.white {
+    flex: 1; position: relative; border: 1px solid rgba(0,0,0,.45); border-left:none;
+    border-radius: 0 0 8px 8px; background: var(--kc);
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px;
+    font-weight: 800; font-size: .72rem; cursor: pointer;
+    transition: transform .05s, filter .1s; color: #14121c;
+  }
+  .piano .key.white:first-child { border-left: 1px solid rgba(0,0,0,.45); }
+  .key.white.pressed { transform: translateY(4px); filter: brightness(1.3); }
+  .key.black {
+    position: absolute; top: 0; height: 60%; background: var(--kc);
+    border-radius: 0 0 6px 6px; z-index: 2; box-shadow: 0 4px 8px rgba(0,0,0,.55);
+    cursor: pointer; transition: transform .05s, filter .1s;
+    display:flex; align-items:flex-end; justify-content:center; padding-bottom: 6px;
+    font-size: .62rem; font-weight: 800; color: #fff;
+  }
+  .key.black.pressed { transform: translateY(4px); filter: brightness(1.4); }
+  .key-label { pointer-events:none; }
+  .kbd-tag { display:block; font-size:.6rem; opacity:.75; font-weight:600; }
 
-    /* ——— Add Skill Card ——— */
-    .add-skill-card {
-      background: var(--surface); border: 2px dashed var(--border);
-      border-radius: 20px; padding: 2rem;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 0.75rem; cursor: pointer; transition: all .25s; min-height: 200px;
-    }
-    .add-skill-card:hover { border-color: var(--purple); background: rgba(139,92,246,0.05); }
-    .add-skill-card .plus { font-size: 2rem; color: var(--muted); transition: color .2s; }
-    .add-skill-card:hover .plus { color: var(--purple-light); }
-    .add-skill-card p { color: var(--muted); font-size: 0.9rem; }
+  .mini-piano-wrap .piano { min-width: 420px; height: 150px; }
 
-    /* ——— Charts ——— */
-    .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; margin-bottom: 2rem; }
-    .chart-card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 1.5rem;
-    }
-    .chart-title { font-size: 0.9rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 1rem; }
-    .chart-wrap { position: relative; }
+  /* ——— Lessons runner ——— */
+  .lesson-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom: 1.2rem; flex-wrap: wrap; }
+  .lesson-header h2 { font-size: 1.25rem; }
+  .step-progress { display:flex; gap:.35rem; margin-bottom: 1.4rem; flex-wrap:wrap; }
+  .step-progress .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border); }
+  .step-progress .dot.cur { background: var(--accent); }
+  .step-progress .dot.done { background: var(--ok); border-color: var(--ok); }
+  .step-body { min-height: 260px; }
+  .lesson-info { font-size: .98rem; line-height: 1.7; color: var(--text); margin-bottom: 1.4rem; }
+  .lesson-info h3 { font-size: 1.05rem; margin: .8rem 0 .4rem; }
+  .lesson-info .swatch-row { display:flex; gap:.5rem; flex-wrap:wrap; margin: .6rem 0; }
+  .lesson-info .swatch { display:flex; align-items:center; gap:.4rem; padding:.3rem .6rem; border-radius:999px; background:var(--surface2); font-size:.82rem; font-weight:700; }
+  .lesson-info .swatch .dot { width:12px;height:12px;border-radius:50%; }
+  .staff-box { display:flex; justify-content:center; overflow-x:auto; padding: .5rem 0 1rem; }
+  .quiz-prompt { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; text-align:center; }
+  .answer-row { display:flex; flex-wrap: wrap; gap: .6rem; justify-content:center; margin-bottom: 1rem; }
+  .note-choice {
+    --kc: #888; background: var(--kc); color: #14121c; border: none; border-radius: 12px;
+    padding: .7rem 1.1rem; font-weight: 800; font-size: .9rem; cursor: pointer;
+    transition: transform .1s, filter .1s; min-width: 64px;
+  }
+  .note-choice:hover:not(:disabled) { transform: translateY(-2px); }
+  .note-choice:disabled { cursor: default; }
+  .note-choice.correct { outline: 3px solid #fff; }
+  .note-choice.wrong { opacity: .4; }
+  .mc-choice {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 12px; padding: .7rem 1.1rem; font-weight: 700; font-size: .88rem; cursor: pointer;
+  }
+  .mc-choice:hover:not(:disabled) { background: rgba(255,255,255,.14); }
+  .mc-choice.correct { outline: 3px solid var(--ok); }
+  .mc-choice.wrong { opacity: .4; }
+  .feedback { text-align:center; font-weight: 700; min-height: 1.4rem; margin-bottom: .8rem; }
+  .feedback .ok { color: #4ade80; }
+  .feedback .ko { color: #f87171; }
+  .replay-btn { display:block; margin: 0 auto 1rem; }
+  .step-nav { display:flex; justify-content: flex-end; }
 
-    /* ——— Leaderboard / Top skills ——— */
-    .leaderboard-row {
-      display: flex; align-items: center; gap: 1rem;
-      padding: 0.75rem 0; border-bottom: 1px solid var(--border);
-    }
-    .leaderboard-row:last-child { border-bottom: none; }
-    .lb-rank { font-size: 1rem; font-weight: 900; color: var(--muted); min-width: 24px; }
-    .lb-rank.gold { color: var(--yellow); }
-    .lb-rank.silver { color: #94a3b8; }
-    .lb-rank.bronze { color: #b45309; }
-    .lb-icon { font-size: 1.4rem; }
-    .lb-info { flex: 1; }
-    .lb-name { font-size: 0.9rem; font-weight: 600; }
-    .lb-time { font-size: 0.78rem; color: var(--muted); }
-    .lb-bar-wrap { width: 100px; }
-    .lb-bar-track { background: rgba(255,255,255,0.07); border-radius: 4px; height: 5px; }
-    .lb-bar-fill { height: 100%; border-radius: 4px; }
+  .recap { text-align:center; padding: 2rem 1rem; }
+  .recap .score { font-size: 3rem; font-weight: 800; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .recap .recap-actions { display:flex; gap: .8rem; justify-content:center; margin-top: 1.5rem; flex-wrap: wrap; }
 
-    /* ——— Sessions ——— */
-    .sessions-list { max-height: 280px; overflow-y: auto; }
-    .sessions-list::-webkit-scrollbar { width: 4px; }
-    .sessions-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
-    .session-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0.6rem 0; border-bottom: 1px solid var(--border); font-size: 0.85rem;
-    }
-    .session-row:last-child { border-bottom: none; }
-    .session-skill { display: flex; align-items: center; gap: 0.5rem; }
-    .session-dot { width: 8px; height: 8px; border-radius: 50%; }
-    .session-time { color: var(--muted); font-size: 0.78rem; }
-    .session-dur { font-weight: 600; }
+  /* ——— Progress page ——— */
+  .stat-card { text-align:center; padding: 1.4rem; }
+  .stat-card .num { font-size: 1.8rem; font-weight: 800; }
+  .stat-card .lbl { font-size: .78rem; color: var(--muted); margin-top: .3rem; }
+  .clef-mastery { display:flex; flex-direction:column; gap: .8rem; }
+  .clef-row { display:flex; align-items:center; gap: .8rem; }
+  .clef-row .clef-name { width: 130px; font-size: .88rem; font-weight: 600; flex-shrink:0; }
+  .bar-track { flex:1; height: 10px; border-radius: 999px; background: var(--surface2); overflow:hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+  .clef-row .pct { width: 42px; text-align:right; font-size: .82rem; color: var(--muted); }
 
-    /* ——— Modal ——— */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.6);
-      backdrop-filter: blur(8px); z-index: 1000;
-      display: none; align-items: center; justify-content: center;
-    }
-    .modal-overlay.open { display: flex; }
-    .modal {
-      background: #111827; border: 1px solid var(--border);
-      border-radius: 24px; padding: 2rem; width: 100%; max-width: 480px;
-      box-shadow: 0 25px 80px rgba(0,0,0,0.6);
-      animation: modalIn .25s cubic-bezier(0.4,0,0.2,1);
-    }
-    @keyframes modalIn { from { transform: scale(0.95) translateY(10px); opacity:0; } to { transform: scale(1) translateY(0); opacity:1; } }
-    .modal h2 { font-size: 1.3rem; font-weight: 800; margin-bottom: 1.5rem; }
-    .form-group { margin-bottom: 1.1rem; }
-    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 0.4rem; text-transform: uppercase; letter-spacing: .04em; }
-    input[type=text], select, textarea {
-      width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
-      border-radius: 10px; padding: 0.65rem 0.9rem; color: var(--text); font-size: 0.9rem;
-      outline: none; transition: border-color .2s;
-    }
-    input[type=text]:focus, select:focus { border-color: var(--purple); }
-    select option { background: #1a1f2e; }
-    .color-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .color-swatch {
-      width: 32px; height: 32px; border-radius: 8px; cursor: pointer;
-      border: 2px solid transparent; transition: border-color .15s, transform .15s;
-    }
-    .color-swatch:hover { transform: scale(1.15); }
-    .color-swatch.selected { border-color: #fff; }
-    .emoji-row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-    .emoji-btn {
-      width: 36px; height: 36px; border-radius: 8px; border: 2px solid transparent;
-      background: var(--surface2); cursor: pointer; font-size: 1.1rem;
-      transition: border-color .15s, background .15s;
-    }
-    .emoji-btn:hover { background: rgba(255,255,255,0.1); }
-    .emoji-btn.selected { border-color: var(--purple); background: rgba(139,92,246,0.2); }
-    .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
+  footer { text-align:center; padding: 1.5rem; color: var(--muted); font-size: .78rem; }
 
-    /* ——— Toast ——— */
-    #toast {
-      position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(100px);
-      background: #1e293b; border: 1px solid var(--border); border-radius: 12px;
-      padding: 0.8rem 1.4rem; font-size: 0.9rem; font-weight: 500;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.5); z-index: 9999;
-      transition: transform .35s cubic-bezier(0.4,0,0.2,1), opacity .35s;
-      opacity: 0; max-width: 320px; text-align: center;
-    }
-    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
-
-    /* ——— Skill detail / context menu ——— */
-    .ctx-menu {
-      position: absolute; background: #1a1f2e; border: 1px solid var(--border);
-      border-radius: 12px; overflow: hidden; z-index: 200;
-      box-shadow: 0 8px 30px rgba(0,0,0,0.5); min-width: 160px;
-      display: none;
-    }
-    .ctx-menu.open { display: block; }
-    .ctx-item {
-      padding: 0.65rem 1rem; font-size: 0.85rem; cursor: pointer;
-      display: flex; align-items: center; gap: 0.5rem; transition: background .15s;
-    }
-    .ctx-item:hover { background: var(--surface2); }
-    .ctx-item.danger { color: var(--red); }
-
-    /* ——— Responsive ——— */
-    @media (max-width: 640px) {
-      header { padding: 0.75rem 1rem; }
-      .page { padding: 1rem; }
-      .nav-btn { padding: 0.4rem 0.65rem; font-size: 0.82rem; }
-      .banner-time { font-size: 1.5rem; }
-      .charts-grid { grid-template-columns: 1fr; }
-    }
-
-    /* ——— Level colors ——— */
-    .lvl-0 { background: rgba(100,116,139,0.2); color: #94a3b8; border: 1px solid rgba(100,116,139,0.3); }
-    .lvl-1 { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.3); }
-    .lvl-2 { background: rgba(6,182,212,0.15); color: #22d3ee; border: 1px solid rgba(6,182,212,0.3); }
-    .lvl-3 { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
-    .lvl-4 { background: rgba(139,92,246,0.15); color: #a78bfa; border: 1px solid rgba(139,92,246,0.3); }
-    .lvl-5 { background: rgba(236,72,153,0.15); color: #f472b6; border: 1px solid rgba(236,72,153,0.3); }
-    .lvl-6 { background: rgba(249,115,22,0.15); color: #fb923c; border: 1px solid rgba(249,115,22,0.3); }
-    .lvl-7 { background: rgba(234,179,8,0.15); color: #facc15; border: 1px solid rgba(234,179,8,0.3); }
-    .lvl-8 { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
-    .lvl-9 { background: linear-gradient(135deg,rgba(139,92,246,0.25),rgba(6,182,212,0.25)); color: #e0e7ff; border: 1px solid rgba(139,92,246,0.5); }
-
-    .empty-state { text-align: center; padding: 3rem; color: var(--muted); }
-    .empty-state .big { font-size: 3rem; margin-bottom: 1rem; }
-    .empty-state p { max-width: 300px; margin: 0 auto; line-height: 1.6; }
-
-    /* Scrollbar global */
-    ::-webkit-scrollbar { width: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-  </style>
+  @media (max-width: 640px) {
+    .hero { flex-direction: column; align-items: flex-start; }
+    nav { width: 100%; justify-content: space-between; }
+    .nav-btn { padding: .5rem .6rem; font-size: .78rem; }
+  }
+</style>
 </head>
 <body>
 <div class="app">
-
-  <!-- ——— Header ——— -->
   <header>
-    <div class="logo">Skill<span>Forge</span></div>
-    <nav>
-      <button class="nav-btn active" onclick="showPage('dashboard')">📊 Dashboard</button>
-      <button class="nav-btn" onclick="showPage('skills')">🎯 Compétences</button>
-      <button class="nav-btn" onclick="showPage('stats')">📈 Statistiques</button>
+    <div class="logo">🎵 <span>Solfège en couleurs</span></div>
+    <nav id="nav">
+      <button class="nav-btn" data-page="accueil">Accueil</button>
+      <button class="nav-btn" data-page="cercle">Cercle des notes</button>
+      <button class="nav-btn" data-page="piano">Piano</button>
+      <button class="nav-btn" data-page="cours">Cours</button>
+      <button class="nav-btn" data-page="progression">Progression</button>
     </nav>
-    <div class="header-timer" id="header-timer" onclick="showPage('dashboard')">
-      <div class="dot"></div>
-      <span id="header-timer-label">—</span>
-      <span id="header-timer-time">00:00</span>
-    </div>
   </header>
 
-  <!-- ——— DASHBOARD ——— -->
-  <div class="page active" id="page-dashboard">
-    <!-- Top stats -->
-    <div class="stats-grid" id="dash-stats"></div>
+  <main>
+    <section class="page" id="page-accueil"></section>
+    <section class="page" id="page-cercle"></section>
+    <section class="page" id="page-piano"></section>
+    <section class="page" id="page-cours"></section>
+    <section class="page" id="page-progression"></section>
+  </main>
 
-    <!-- Active timer banner -->
-    <div id="active-banner">
-      <div class="banner-left">
-        <div class="banner-icon" id="banner-icon">—</div>
-        <div class="banner-info">
-          <h3 id="banner-name">—</h3>
-          <p>Session en cours · démarrée à <span id="banner-start">—</span></p>
-        </div>
-      </div>
-      <div class="banner-time" id="banner-time">00:00:00</div>
-      <div class="banner-actions">
-        <button class="btn btn-stop" onclick="stopTimer()">⏹ Arrêter</button>
-      </div>
-    </div>
-
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;" class="dash-bottom">
-      <!-- Top skills -->
-      <div class="chart-card">
-        <div class="chart-title">🏆 Top Compétences</div>
-        <div id="top-skills-list"></div>
-      </div>
-      <!-- Recent sessions -->
-      <div class="chart-card">
-        <div class="chart-title">🕐 Sessions Récentes</div>
-        <div class="sessions-list" id="recent-sessions"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ——— SKILLS ——— -->
-  <div class="page" id="page-skills">
-    <div class="skills-header">
-      <h1 style="font-size:1.5rem;font-weight:800;">Mes Compétences</h1>
-      <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
-        <input type="text" class="search-bar" id="search-input" placeholder="🔍 Rechercher..." oninput="renderSkills()" />
-        <button class="btn btn-primary" onclick="openAddModal()">+ Ajouter</button>
-      </div>
-    </div>
-    <div class="skills-grid" id="skills-grid"></div>
-  </div>
-
-  <!-- ——— STATISTICS ——— -->
-  <div class="page" id="page-stats">
-    <h1 style="font-size:1.5rem;font-weight:800;margin-bottom:1.5rem;">Statistiques</h1>
-    <div class="charts-grid">
-      <div class="chart-card">
-        <div class="chart-title">🍩 Répartition du temps</div>
-        <div class="chart-wrap" style="max-height:280px;display:flex;align-items:center;justify-content:center;">
-          <canvas id="chart-donut" style="max-height:260px;"></canvas>
-        </div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">📅 Activité des 7 derniers jours</div>
-        <div class="chart-wrap"><canvas id="chart-week"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">🎓 Distribution des niveaux</div>
-        <div class="chart-wrap"><canvas id="chart-levels"></canvas></div>
-      </div>
-      <div class="chart-card">
-        <div class="chart-title">📊 Temps par compétence</div>
-        <div class="chart-wrap"><canvas id="chart-bar"></canvas></div>
-      </div>
-    </div>
-
-    <div class="section-title">📋 Détail par Compétence</div>
-    <div id="stats-detail-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem;"></div>
-  </div>
-
-</div><!-- /.app -->
-
-<!-- ——— Add/Edit Skill Modal ——— -->
-<div class="modal-overlay" id="skill-modal">
-  <div class="modal">
-    <h2 id="modal-title">✨ Nouvelle Compétence</h2>
-    <div class="form-group">
-      <label>Nom</label>
-      <input type="text" id="skill-name-input" placeholder="ex: Guitare, Python, Dessin..." />
-    </div>
-    <div class="form-group">
-      <label>Catégorie</label>
-      <input type="text" id="skill-cat-input" placeholder="ex: Musique, Tech, Art..." />
-    </div>
-    <div class="form-group">
-      <label>Icône</label>
-      <div class="emoji-row" id="emoji-row"></div>
-    </div>
-    <div class="form-group">
-      <label>Couleur</label>
-      <div class="color-row" id="color-row"></div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost btn-full" onclick="closeModal()">Annuler</button>
-      <button class="btn btn-primary btn-full" onclick="saveSkill()" id="save-btn">Créer</button>
-    </div>
-  </div>
+  <footer>Fait avec 🎶 pour apprendre le solfège, une note à la fois.</footer>
 </div>
-
-<!-- ——— Context menu ——— -->
-<div class="ctx-menu" id="ctx-menu">
-  <div class="ctx-item" onclick="ctxAction('detail')">📊 Détails</div>
-  <div class="ctx-item" onclick="ctxAction('edit')">✏️ Modifier</div>
-  <div class="ctx-item danger" onclick="ctxAction('delete')">🗑 Supprimer</div>
-</div>
-
-<!-- ——— Toast ——— -->
-<div id="toast"></div>
 
 <script>
-// ═══════════════════════════════════════════════════
-//  DATA MODEL
-// ═══════════════════════════════════════════════════
+/* ======================= DONNÉES DES NOTES ======================= */
+const NOTES = [
+  { sf: 'Do',  en: 'C', color: '#ef4444' },
+  { sf: 'Ré',  en: 'D', color: '#f97316' },
+  { sf: 'Mi',  en: 'E', color: '#eab308' },
+  { sf: 'Fa',  en: 'F', color: '#22c55e' },
+  { sf: 'Sol', en: 'G', color: '#14b8a6' },
+  { sf: 'La',  en: 'A', color: '#3b82f6' },
+  { sf: 'Si',  en: 'B', color: '#a855f7' },
+];
+const NOTE_ORDER = ['C','D','E','F','G','A','B'];
+const NOTE_BY_LETTER = Object.fromEntries(NOTES.map(n => [n.en, n]));
+const LETTER_SEMITONE = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
+const LETTER_INDEX = { C:0, D:1, E:2, F:3, G:4, A:5, B:6 };
 
-const LEVELS = [
-  { name: 'Débutant',     icon: '🌱', minH: 0,     maxH: 10,    cls: 'lvl-0' },
-  { name: 'Novice',       icon: '🔰', minH: 10,    maxH: 50,    cls: 'lvl-1' },
-  { name: 'Apprenti',     icon: '📚', minH: 50,    maxH: 100,   cls: 'lvl-2' },
-  { name: 'Intermédiaire',icon: '⚡', minH: 100,   maxH: 250,   cls: 'lvl-3' },
-  { name: 'Avancé',       icon: '🔥', minH: 250,   maxH: 500,   cls: 'lvl-4' },
-  { name: 'Expert',       icon: '💎', minH: 500,   maxH: 1000,  cls: 'lvl-5' },
-  { name: 'Maître',       icon: '🏆', minH: 1000,  maxH: 2500,  cls: 'lvl-6' },
-  { name: 'Grand Maître', icon: '👑', minH: 2500,  maxH: 5000,  cls: 'lvl-7' },
-  { name: 'Légende',      icon: '⭐', minH: 5000,  maxH: 10000, cls: 'lvl-8' },
-  { name: 'Virtuose',     icon: '🌟', minH: 10000, maxH: Infinity, cls: 'lvl-9' },
+function hexToRgb(hex) {
+  const h = hex.replace('#','');
+  return { r: parseInt(h.substring(0,2),16), g: parseInt(h.substring(2,4),16), b: parseInt(h.substring(4,6),16) };
+}
+function rgbToHex(r,g,b){ return '#' + [r,g,b].map(v => Math.round(v).toString(16).padStart(2,'0')).join(''); }
+function mixColors(hex1, hex2, t) {
+  t = t === undefined ? 0.5 : t;
+  const a = hexToRgb(hex1), b = hexToRgb(hex2);
+  return rgbToHex(a.r+(b.r-a.r)*t, a.g+(b.g-a.g)*t, a.b+(b.b-a.b)*t);
+}
+function contrastColor(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
+  return lum > 0.6 ? '#14121c' : '#ffffff';
+}
+function noteColor(letter, sharp) {
+  if (!sharp) return NOTE_BY_LETTER[letter].color;
+  const i = NOTE_ORDER.indexOf(letter);
+  const next = NOTE_ORDER[(i+1) % 7];
+  return mixColors(NOTE_BY_LETTER[letter].color, NOTE_BY_LETTER[next].color, 0.5);
+}
+function noteFreq(letter, octave, sharp) {
+  const semi = LETTER_SEMITONE[letter] + (sharp ? 1 : 0);
+  const semitonesFromA4 = (octave - 4) * 12 + (semi - 9);
+  return 440 * Math.pow(2, semitonesFromA4 / 12);
+}
+function diatonicIndex(letter, octave) { return octave * 7 + LETTER_INDEX[letter]; }
+function chromaticList() {
+  const list = [];
+  NOTE_ORDER.forEach(l => {
+    list.push({ en: l, sharp: false, color: noteColor(l, false), label: NOTE_BY_LETTER[l].sf });
+    if (l !== 'E' && l !== 'B') {
+      list.push({ en: l, sharp: true, color: noteColor(l, true), label: NOTE_BY_LETTER[l].sf + '♯' });
+    }
+  });
+  return list;
+}
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i+1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+function pick(arr, n) { return shuffle(arr.slice()).slice(0, n); }
+
+/* ======================= AUDIO ======================= */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function playTone(freq) {
+  const ctx = ensureAudio();
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0, now);
+  master.gain.linearRampToValueAtTime(0.3, now + 0.012);
+  master.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass'; filter.frequency.value = 3400;
+  master.connect(filter); filter.connect(ctx.destination);
+
+  const osc1 = ctx.createOscillator(); osc1.type = 'triangle'; osc1.frequency.value = freq;
+  osc1.connect(master);
+
+  const osc2 = ctx.createOscillator(); osc2.type = 'sine'; osc2.frequency.value = freq * 2;
+  const g2 = ctx.createGain(); g2.gain.value = 0.13;
+  osc2.connect(g2); g2.connect(master);
+
+  osc1.start(now); osc2.start(now);
+  osc1.stop(now + 1.15); osc2.stop(now + 1.15);
+}
+
+/* ======================= PIANO ======================= */
+function buildPiano(container, opts) {
+  opts = opts || {};
+  const startOctave = opts.startOctave || 4;
+  const octaves = opts.octaves || 2;
+  const onPlay = opts.onPlay || function(){};
+  container.innerHTML = '';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'piano';
+
+  const hasSharpAfter = { C:true, D:true, E:false, F:true, G:true, A:true, B:false };
+  const whiteKeys = [];
+  for (let o = 0; o < octaves; o++) NOTE_ORDER.forEach(l => whiteKeys.push({ letter: l, octave: startOctave + o }));
+  whiteKeys.push({ letter: 'C', octave: startOctave + octaves });
+
+  const total = whiteKeys.length;
+  const whitePct = 100 / total;
+  const blackPct = whitePct * 0.6;
+
+  whiteKeys.forEach((n, i) => {
+    const key = document.createElement('button');
+    key.type = 'button';
+    key.className = 'key white';
+    key.style.setProperty('--kc', noteColor(n.letter, false));
+    key.innerHTML = '<span class="key-label">' + NOTE_BY_LETTER[n.letter].sf + '</span>';
+    bindKeyPlay(key, n.letter, n.octave, false, onPlay);
+    wrap.appendChild(key);
+
+    if (hasSharpAfter[n.letter] && i < total - 1) {
+      const bk = document.createElement('button');
+      bk.type = 'button';
+      bk.className = 'key black';
+      bk.style.left = ((i+1)*whitePct - blackPct/2) + '%';
+      bk.style.width = blackPct + '%';
+      bk.style.setProperty('--kc', noteColor(n.letter, true));
+      bindKeyPlay(bk, n.letter, n.octave, true, onPlay);
+      wrap.appendChild(bk);
+    }
+  });
+
+  container.appendChild(wrap);
+  return { el: wrap, whiteKeys: whiteKeys };
+}
+function bindKeyPlay(el, letter, octave, sharp, onPlay) {
+  const trigger = (e) => {
+    e.preventDefault();
+    playTone(noteFreq(letter, octave, sharp));
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), 150);
+    onPlay(letter, octave, sharp);
+  };
+  el.addEventListener('pointerdown', trigger);
+}
+
+/* Computer-keyboard piano binding (active only on the Piano page) */
+const KB_WHITE = ['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon'];
+const KB_WHITE_LETTERS = ['C','D','E','F','G','A','B','C','D','E'];
+const KB_BLACK = { KeyW:0, KeyE:1, KeyT:3, KeyY:4, KeyU:5, KeyO:7, KeyP:8 };
+let kbBaseOctave = 4;
+const kbPressed = new Set();
+function keyboardOctaveFor(idx) { return kbBaseOctave + (idx >= 7 ? 1 : 0); }
+document.addEventListener('keydown', (e) => {
+  if (!document.getElementById('page-piano').classList.contains('active')) return;
+  if (kbPressed.has(e.code)) return;
+  if (e.code === 'KeyZ') { kbBaseOctave = Math.max(2, kbBaseOctave - 1); updatePianoOctaveLabel(); return; }
+  if (e.code === 'KeyX') { kbBaseOctave = Math.min(6, kbBaseOctave + 1); updatePianoOctaveLabel(); return; }
+  const wi = KB_WHITE.indexOf(e.code);
+  if (wi !== -1) { kbPressed.add(e.code); playTone(noteFreq(KB_WHITE_LETTERS[wi], keyboardOctaveFor(wi), false)); return; }
+  if (e.code in KB_BLACK) {
+    kbPressed.add(e.code);
+    const idx = KB_BLACK[e.code];
+    const letter = KB_WHITE_LETTERS[idx];
+    const octave = keyboardOctaveFor(idx);
+    playTone(noteFreq(letter, octave, true));
+  }
+});
+document.addEventListener('keyup', (e) => kbPressed.delete(e.code));
+function updatePianoOctaveLabel() {
+  const lbl = document.getElementById('piano-octave-label');
+  if (lbl) lbl.textContent = 'Octave clavier : ' + kbBaseOctave;
+}
+
+/* ======================= CERCLE DES NOTES ======================= */
+function buildCircleSVG(container, opts) {
+  opts = opts || {};
+  const size = opts.size || 340;
+  const showSharps = !!opts.showSharps;
+  const onSelect = opts.onSelect || function(){};
+  const items = showSharps ? chromaticList() : NOTES.map(n => ({ en: n.en, sharp: false, color: n.color, label: n.sf }));
+  const cx = size/2, cy = size/2, r = size * 0.36;
+  const rr = items.length > 7 ? size*0.065 : size*0.09;
+  const fs = items.length > 7 ? size*0.032 : size*0.044;
+
+  let svg = '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '">';
+  svg += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + rr + 8) + '" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>';
+  items.forEach((it, i) => {
+    const angle = -90 + i * (360 / items.length);
+    const rad = angle * Math.PI / 180;
+    const x = cx + r * Math.cos(rad);
+    const y = cy + r * Math.sin(rad);
+    svg += '<g class="note-node" data-letter="' + it.en + '" data-sharp="' + (it.sharp?1:0) + '" transform="translate(' + x + ',' + y + ')">' +
+      '<circle r="' + rr + '" fill="' + it.color + '" stroke="rgba(255,255,255,.5)" stroke-width="2"/>' +
+      '<text text-anchor="middle" dy="' + (fs*0.35) + '" fill="' + contrastColor(it.color) + '" font-size="' + fs + '" font-weight="700">' + it.label + '</text>' +
+      '</g>';
+  });
+  svg += '</svg>';
+  container.innerHTML = svg;
+  container.querySelectorAll('.note-node').forEach(g => {
+    g.style.cursor = 'pointer';
+    g.addEventListener('click', () => {
+      const letter = g.getAttribute('data-letter');
+      const sharp = g.getAttribute('data-sharp') === '1';
+      playTone(noteFreq(letter, 4, sharp));
+      container.querySelectorAll('.note-node').forEach(n => n.classList.remove('sel'));
+      g.classList.add('sel');
+      onSelect(letter, sharp);
+    });
+  });
+}
+
+/* ======================= PORTÉE (SVG) ======================= */
+const CLEF_REF = {
+  sol: { letter: 'E', octave: 4 },
+  fa:  { letter: 'G', octave: 2 },
+  ut:  { letter: 'F', octave: 3 },
+};
+const CLEF_GLYPH = { sol: '𝄞', fa: '𝄢', ut: '𝄡' };
+const CLEF_NAME = { sol: 'Clé de Sol', fa: 'Clé de Fa', ut: "Clé d'Ut" };
+
+function ledgerPositions(pos) {
+  const arr = [];
+  if (pos < 0) for (let p = -2; p >= pos; p -= 2) arr.push(p);
+  else if (pos > 8) for (let p = 10; p <= pos; p += 2) arr.push(p);
+  return arr;
+}
+function buildStaffSVG(opts) {
+  opts = opts || {};
+  const clef = opts.clef || 'sol';
+  const notes = opts.notes || [];
+  const lineGap = 16, half = lineGap/2;
+  const marginL = 64, marginR = 34, marginTop = 44, marginBottom = 44;
+  const noteSpacing = 66;
+  const w = opts.width || (marginL + marginR + Math.max(1, notes.length) * noteSpacing);
+  const h = marginTop + 4*lineGap + marginBottom;
+  const bottomLineY = marginTop + 4*lineGap;
+  const ref = CLEF_REF[clef];
+  const refDiatonic = diatonicIndex(ref.letter, ref.octave);
+  function posOf(letter, octave) { return diatonicIndex(letter, octave) - refDiatonic; }
+  function yOf(pos) { return bottomLineY - pos*half; }
+
+  let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '">';
+  for (let i = 0; i < 5; i++) {
+    const y = marginTop + i*lineGap;
+    svg += '<line x1="' + (marginL-16) + '" x2="' + (w-marginR+16) + '" y1="' + y + '" y2="' + y + '" stroke="#9aa4b8" stroke-width="1.4"/>';
+  }
+  const glyphSize = clef === 'sol' ? lineGap*7.4 : lineGap*4.2;
+  const glyphY = clef === 'sol' ? bottomLineY + lineGap*0.15 : (clef === 'fa' ? marginTop + lineGap*1.55 : marginTop + lineGap*2.4);
+  svg += '<text x="' + (marginL-52) + '" y="' + glyphY + '" font-size="' + glyphSize + '" fill="#dbe2f0" font-family="serif">' + CLEF_GLYPH[clef] + '</text>';
+
+  notes.forEach((n, i) => {
+    const x = marginL + 44 + i * noteSpacing;
+    const pos = posOf(n.letter, n.octave);
+    const y = yOf(pos);
+    ledgerPositions(pos).forEach(p => {
+      const ly = yOf(p);
+      svg += '<line x1="' + (x-15) + '" x2="' + (x+15) + '" y1="' + ly + '" y2="' + ly + '" stroke="#9aa4b8" stroke-width="1.6"/>';
+    });
+    const color = n.color || noteColor(n.letter, false);
+    svg += '<ellipse cx="' + x + '" cy="' + y + '" rx="9" ry="6.8" fill="' + color + '" stroke="rgba(0,0,0,.5)" stroke-width="1" transform="rotate(-16 ' + x + ' ' + y + ')"/>';
+  });
+  svg += '</svg>';
+  return svg;
+}
+
+/* ======================= PROGRESSION (localStorage) ======================= */
+const STORAGE_KEY = 'solfege-progress-v1';
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { completed: {}, scores: {} };
+}
+function saveProgress(p) { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }
+let progress = loadProgress();
+
+/* ======================= ÉTAPES DE LEÇON (générateurs) ======================= */
+function infoStep(html) {
+  return { quiz: false, render(body, next) {
+    body.innerHTML = '<div class="lesson-info">' + html + '</div><div class="step-nav"><button class="btn-primary continue-btn">Continuer →</button></div>';
+    body.querySelector('.continue-btn').addEventListener('click', () => next());
+  }};
+}
+function listenIdentifyStep(letter) {
+  return { quiz: true, render(body, next) {
+    body.innerHTML = '<div class="quiz-prompt">🔊 Écoute la note et clique sur la bonne couleur</div>' +
+      '<button class="btn-secondary replay-btn">▶️ Rejouer le son</button>' +
+      '<div class="answer-row"></div><div class="feedback"></div>';
+    const row = body.querySelector('.answer-row');
+    let answered = false;
+    shuffle(NOTES.slice()).forEach(n => {
+      const b = document.createElement('button');
+      b.className = 'note-choice';
+      b.style.setProperty('--kc', n.color);
+      b.style.color = contrastColor(n.color);
+      b.textContent = n.sf;
+      b.addEventListener('click', () => {
+        if (answered) return; answered = true;
+        const correct = n.en === letter;
+        b.classList.add(correct ? 'correct' : 'wrong');
+        body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[letter].sf + '</span>');
+        Array.from(row.children).forEach(c => c.disabled = true);
+        setTimeout(() => next(correct), 900);
+      });
+      row.appendChild(b);
+    });
+    body.querySelector('.replay-btn').addEventListener('click', () => playTone(noteFreq(letter, 4, false)));
+    playTone(noteFreq(letter, 4, false));
+  }};
+}
+function pianoFindStep(letter) {
+  return { quiz: true, render(body, next) {
+    const target = NOTE_BY_LETTER[letter];
+    body.innerHTML = '<div class="quiz-prompt">🎹 Trouve la note <b style="color:' + target.color + '">' + target.sf + '</b> sur le clavier</div>' +
+      '<div class="mini-piano-wrap piano-scroll"></div><div class="feedback"></div>';
+    const wrap = body.querySelector('.mini-piano-wrap');
+    let answered = false;
+    buildPiano(wrap, { startOctave: 4, octaves: 1, onPlay(l, o, sharp) {
+      if (answered) return;
+      const correct = l === letter && !sharp;
+      if (correct) {
+        answered = true;
+        body.querySelector('.feedback').innerHTML = '<span class="ok">✅ Exact !</span>';
+        setTimeout(() => next(true), 700);
+      } else {
+        body.querySelector('.feedback').innerHTML = '<span class="ko">❌ Essaie encore…</span>';
+      }
+    }});
+  }};
+}
+function staffIdentifyStep(note, clef) {
+  return { quiz: true, render(body, next) {
+    const staff = buildStaffSVG({ clef: clef, notes: [{ letter: note.letter, octave: note.octave, color: noteColor(note.letter, false) }] });
+    body.innerHTML = '<div class="quiz-prompt">🎼 Quelle est cette note ? (' + CLEF_NAME[clef] + ')</div>' +
+      '<div class="staff-box">' + staff + '</div><div class="answer-row"></div><div class="feedback"></div>';
+    const row = body.querySelector('.answer-row');
+    let answered = false;
+    shuffle(NOTES.slice()).forEach(n => {
+      const b = document.createElement('button');
+      b.className = 'note-choice';
+      b.style.setProperty('--kc', n.color);
+      b.style.color = contrastColor(n.color);
+      b.textContent = n.sf;
+      b.addEventListener('click', () => {
+        if (answered) return; answered = true;
+        const correct = n.en === note.letter;
+        b.classList.add(correct ? 'correct' : 'wrong');
+        body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[note.letter].sf + '</span>');
+        Array.from(row.children).forEach(c => c.disabled = true);
+        setTimeout(() => next(correct), 900);
+      });
+      row.appendChild(b);
+    });
+  }};
+}
+function multipleChoiceStep(promptHtml, options, correctIndex) {
+  return { quiz: true, render(body, next) {
+    body.innerHTML = '<div class="quiz-prompt">' + promptHtml + '</div><div class="answer-row"></div><div class="feedback"></div>';
+    const row = body.querySelector('.answer-row');
+    let answered = false;
+    options.forEach((opt, i) => {
+      const b = document.createElement('button');
+      b.className = 'mc-choice';
+      b.innerHTML = opt;
+      b.addEventListener('click', () => {
+        if (answered) return; answered = true;
+        const correct = i === correctIndex;
+        b.classList.add(correct ? 'correct' : 'wrong');
+        body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : '<span class="ko">❌ Pas tout à fait</span>';
+        Array.from(row.children).forEach(c => c.disabled = true);
+        setTimeout(() => next(correct), 900);
+      });
+      row.appendChild(b);
+    });
+  }};
+}
+
+/* ======================= DÉFINITION DES LEÇONS ======================= */
+function legendHtml() {
+  return '<div class="swatch-row">' + NOTES.map(n =>
+    '<span class="swatch"><span class="dot" style="background:' + n.color + '"></span>' + n.sf + ' (' + n.en + ')</span>'
+  ).join('') + '</div>';
+}
+const POOL_SOL = ['C4','D4','E4','F4','G4','A4','B4','C5','D5','E5','F5','G5'].map(s => ({ letter: s[0], octave: +s[1] }));
+const POOL_FA  = ['C3','D3','E3','F3','G3','A3','B3','C4','D4','E4','F4','G4'].map(s => ({ letter: s[0], octave: +s[1] }));
+const POOL_UT  = ['F3','G3','A3','B3','C4','D4','E4','F4','G4'].map(s => ({ letter: s[0], octave: +s[1] }));
+
+const LESSONS = [
+  {
+    id: 'couleurs', icon: '🎨', title: 'Les 7 notes et leurs couleurs',
+    summary: "Découvre Do Ré Mi Fa Sol La Si et leur couleur.",
+    steps() {
+      return [
+        infoStep(
+          '<p>En musique, il existe <b>7 notes</b> : <b>Do, Ré, Mi, Fa, Sol, La, Si</b>. Après Si, on revient à Do, une octave plus haut.</p>' +
+          '<p>Dans cette application, chaque note a sa propre couleur pour t\'aider à les reconnaître partout : sur le cercle, sur le piano et sur la portée.</p>' +
+          '<h3>La légende des couleurs</h3>' + legendHtml()
+        ),
+        ...shuffle(NOTES.slice()).map(n => listenIdentifyStep(n.en)),
+      ];
+    }
+  },
+  {
+    id: 'clavier', icon: '🎹', title: 'Le clavier du piano',
+    summary: 'Repère les notes sur les touches blanches et noires.',
+    steps() {
+      return [
+        infoStep(
+          '<p>Le piano est composé de touches blanches et de touches noires. Les touches noires sont regroupées par <b>2 puis 3</b>.</p>' +
+          '<p>Astuce : la note <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> est toujours la touche blanche juste avant un groupe de <b>2 touches noires</b>.</p>' +
+          '<p>Essaie de retrouver les notes suivantes sur le clavier !</p>'
+        ),
+        ...pick(NOTES.map(n => n.en), 6).map(l => pianoFindStep(l)),
+      ];
+    }
+  },
+  {
+    id: 'portee', icon: '🎼', title: 'La portée musicale',
+    summary: 'Les 5 lignes et 4 espaces où se placent les notes.',
+    steps() {
+      return [
+        infoStep(
+          '<p>Les notes s\'écrivent sur une <b>portée</b> : 5 lignes et 4 espaces, comptés de bas en haut.</p>' +
+          '<p>Une note peut être posée <b>sur une ligne</b> ou <b>dans un espace</b>. Quand une note est trop haute ou trop basse pour la portée, on ajoute de petites <b>lignes supplémentaires</b> (comme pour le Do du milieu).</p>' +
+          '<div class="staff-box">' + buildStaffSVG({ clef: 'sol', notes: [
+            {letter:'C',octave:4,color:noteColor('C',false)}, {letter:'D',octave:4,color:noteColor('D',false)},
+            {letter:'E',octave:4,color:noteColor('E',false)}, {letter:'F',octave:4,color:noteColor('F',false)},
+            {letter:'G',octave:4,color:noteColor('G',false)}, {letter:'A',octave:4,color:noteColor('A',false)},
+            {letter:'B',octave:4,color:noteColor('B',false)}, {letter:'C',octave:5,color:noteColor('C',false)},
+          ] }) + '</div>' +
+          '<p>Ci-dessus : la gamme complète Do-Ré-Mi-Fa-Sol-La-Si-Do en clé de Sol, chaque note dans sa couleur.</p>'
+        ),
+      ];
+    }
+  },
+  {
+    id: 'cle-sol', icon: '🔑', title: 'La clé de Sol', clef: 'sol',
+    summary: 'Apprends à lire les notes en clé de Sol (voix aiguës, main droite).',
+    steps() {
+      return [
+        infoStep(
+          '<p>La <b>clé de Sol</b> 𝄞 est la clé la plus utilisée : violon, flûte, main droite du piano, voix aiguës…</p>' +
+          '<p>Elle s\'enroule autour de la 2<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>.</p>' +
+          '<p>À toi de reconnaître les notes maintenant !</p>'
+        ),
+        ...pick(POOL_SOL, 8).map(n => staffIdentifyStep(n, 'sol')),
+      ];
+    }
+  },
+  {
+    id: 'cle-fa', icon: '🗝️', title: 'La clé de Fa', clef: 'fa',
+    summary: 'Apprends à lire les notes en clé de Fa (voix graves, main gauche).',
+    steps() {
+      return [
+        infoStep(
+          '<p>La <b>clé de Fa</b> 𝄢 sert pour les sons graves : violoncelle, basse, main gauche du piano, voix graves…</p>' +
+          '<p>Ses deux points encadrent la 4<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b>.</p>' +
+          '<p>À toi de reconnaître les notes maintenant !</p>'
+        ),
+        ...pick(POOL_FA, 8).map(n => staffIdentifyStep(n, 'fa')),
+      ];
+    }
+  },
+  {
+    id: 'cle-ut', icon: '✨', title: "La clé d'Ut (bonus)", clef: 'ut',
+    summary: "La clé de l'alto, centrée sur le Do du milieu.",
+    steps() {
+      return [
+        infoStep(
+          '<p>La <b>clé d\'Ut</b> 𝄡 est utilisée par l\'alto et parfois le violoncelle ou le basson.</p>' +
+          '<p>Son centre pointe toujours vers le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu (Do4), placé sur la 3<sup>e</sup> ligne.</p>' +
+          '<p>C\'est une leçon bonus pour les curieux !</p>'
+        ),
+        ...pick(POOL_UT, 6).map(n => staffIdentifyStep(n, 'ut')),
+      ];
+    }
+  },
+  {
+    id: 'rythme', icon: '⏱️', title: 'Rythme et durées',
+    summary: 'Ronde, blanche, noire, croche : qui dure combien de temps ?',
+    steps() {
+      return [
+        infoStep(
+          '<p>En plus de la hauteur (quelle note), chaque note a une <b>durée</b> :</p>' +
+          '<p>𝅝 la <b>ronde</b> (4 temps) — 𝅗𝅥 la <b>blanche</b> (2 temps) — ♩ la <b>noire</b> (1 temps) — ♪ la <b>croche</b> (1/2 temps)</p>' +
+          '<p>Plus la note est "pleine" et a de crochets, plus elle est courte !</p>'
+        ),
+        multipleChoiceStep('Quelle figure dure le plus longtemps ?', ['♩ Noire', '♪ Croche', '𝅝 Ronde', '𝅗𝅥 Blanche'], 2),
+        multipleChoiceStep('Quelle figure dure le moins longtemps ?', ['♩ Noire', '♪ Croche', '𝅝 Ronde', '𝅗𝅥 Blanche'], 1),
+        multipleChoiceStep('Combien de temps dure une noire (♩) ?', ['4 temps', '2 temps', '1 temps', '1/2 temps'], 2),
+        multipleChoiceStep('Combien de blanches (𝅗𝅥) faut-il pour égaler une ronde (𝅝) ?', ['2', '3', '4', '8'], 0),
+      ];
+    }
+  },
+  {
+    id: 'final', icon: '🏆', title: 'Quiz final', clef: 'mixed',
+    summary: 'Un mélange de tout ce que tu as appris !',
+    steps() {
+      const s = [];
+      s.push(infoStep('<p>Dernière étape : un quiz qui mélange couleurs, clavier, clé de Sol et clé de Fa. Bonne chance !</p>'));
+      pick(NOTES.map(n=>n.en), 3).forEach(l => s.push(listenIdentifyStep(l)));
+      pick(POOL_SOL, 4).forEach(n => s.push(staffIdentifyStep(n, 'sol')));
+      pick(POOL_FA, 4).forEach(n => s.push(staffIdentifyStep(n, 'fa')));
+      pick(NOTES.map(n=>n.en), 3).forEach(l => s.push(pianoFindStep(l)));
+      return s;
+    }
+  },
 ];
 
-const SKILL_COLORS = ['#8b5cf6','#06b6d4','#ec4899','#f97316','#10b981','#3b82f6','#eab308','#ef4444','#a855f7','#14b8a6'];
-const SKILL_EMOJIS = ['🎸','🎹','🎨','💻','📷','⚽','🏋️','🧠','✍️','🎤','🎬','📐','🔬','🌐','🎯','🍳','🎻','🎮','📖','🧘'];
-
-let state = loadState();
-let timerInterval = null;
-let activeSkillId = null;
-let sessionStart = null;
-let elapsed = 0;
-let ctxSkillId = null;
-let editingId = null;
-let selectedColor = SKILL_COLORS[0];
-let selectedEmoji = SKILL_EMOJIS[0];
-let chartDonut = null, chartWeek = null, chartLevels = null, chartBar = null;
-
-// ═══════════════════════════════════════════════════
-//  PERSISTENCE
-// ═══════════════════════════════════════════════════
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem('skillforge_v2');
-    if (raw) return JSON.parse(raw);
-  } catch(e) {}
-  return { skills: [] };
+function isLessonUnlocked(idx) {
+  if (idx === 0) return true;
+  return !!progress.completed[LESSONS[idx-1].id];
 }
 
-function saveState() {
-  localStorage.setItem('skillforge_v2', JSON.stringify(state));
-}
-
-// ═══════════════════════════════════════════════════
-//  LEVEL HELPERS
-// ═══════════════════════════════════════════════════
-
-function getLevel(seconds) {
-  const hours = seconds / 3600;
-  for (let i = LEVELS.length - 1; i >= 0; i--) {
-    if (hours >= LEVELS[i].minH) return { ...LEVELS[i], index: i };
+/* ======================= MOTEUR DE LEÇON ======================= */
+function runSteps(container, steps, onFinish) {
+  let idx = 0, correctCount = 0;
+  const quizTotal = steps.filter(s => s.quiz).length || 1;
+  function renderStep() {
+    container.innerHTML = '';
+    const bar = document.createElement('div');
+    bar.className = 'step-progress';
+    bar.innerHTML = steps.map((_, i) => '<span class="dot ' + (i<idx?'done':(i===idx?'cur':'')) + '"></span>').join('');
+    container.appendChild(bar);
+    const body = document.createElement('div');
+    body.className = 'step-body';
+    container.appendChild(body);
+    const s = steps[idx];
+    s.render(body, (isCorrect) => {
+      if (s.quiz && isCorrect) correctCount++;
+      idx++;
+      if (idx >= steps.length) {
+        onFinish(Math.round(100 * correctCount / quizTotal));
+      } else {
+        renderStep();
+      }
+    });
   }
-  return { ...LEVELS[0], index: 0 };
+  renderStep();
 }
 
-function getLevelProgress(seconds) {
-  const hours = seconds / 3600;
-  const lvl = getLevel(seconds);
-  if (lvl.maxH === Infinity) return 100;
-  const range = lvl.maxH - lvl.minH;
-  const done = hours - lvl.minH;
-  return Math.min(100, (done / range) * 100);
+function openLesson(lessonIdx) {
+  const lesson = LESSONS[lessonIdx];
+  if (!isLessonUnlocked(lessonIdx)) return;
+  const page = document.getElementById('page-cours');
+  page.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.innerHTML =
+    '<div class="lesson-header">' +
+      '<div><h1 class="page-title">' + lesson.icon + ' ' + lesson.title + '</h1><p class="page-sub">' + lesson.summary + '</p></div>' +
+      '<button class="btn-secondary" id="back-to-lessons">← Retour aux leçons</button>' +
+    '</div>' +
+    '<div class="card" id="lesson-runner"></div>';
+  page.appendChild(wrap);
+  page.querySelector('#back-to-lessons').addEventListener('click', renderCoursPage);
+  const runner = page.querySelector('#lesson-runner');
+  const steps = lesson.steps();
+  runSteps(runner, steps, (pct) => {
+    progress.completed[lesson.id] = true;
+    progress.scores[lesson.id] = pct;
+    saveProgress(progress);
+    const nextIdx = lessonIdx + 1;
+    const hasNext = nextIdx < LESSONS.length;
+    runner.innerHTML =
+      '<div class="recap">' +
+        '<div class="score">' + pct + '%</div>' +
+        '<p style="color:var(--muted);margin-top:.5rem;">Leçon terminée : ' + lesson.title + '</p>' +
+        '<div class="recap-actions">' +
+          '<button class="btn-secondary" id="recap-back">← Retour aux leçons</button>' +
+          (hasNext ? '<button class="btn-primary" id="recap-next">Leçon suivante →</button>' : '') +
+        '</div>' +
+      '</div>';
+    runner.querySelector('#recap-back').addEventListener('click', renderCoursPage);
+    if (hasNext) runner.querySelector('#recap-next').addEventListener('click', () => openLesson(nextIdx));
+  });
 }
 
-function formatTime(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}h ${m.toString().padStart(2,'0')}m`;
-  return `${m}m ${s.toString().padStart(2,'0')}s`;
+/* ======================= PAGES ======================= */
+function lessonCardHtml(lesson, idx) {
+  const unlocked = isLessonUnlocked(idx);
+  const done = !!progress.completed[lesson.id];
+  const score = progress.scores[lesson.id];
+  let status = '';
+  if (!unlocked) status = '🔒';
+  else if (done) status = '✅';
+  return '<div class="lesson-card ' + (!unlocked?'locked':'') + ' ' + (done?'done':'') + '" data-lesson="' + idx + '">' +
+    '<div class="num">Leçon ' + (idx+1) + '</div>' +
+    (status ? '<div class="status">' + status + '</div>' : '') +
+    '<div class="emoji">' + lesson.icon + '</div>' +
+    '<h3>' + lesson.title + '</h3>' +
+    '<p>' + lesson.summary + '</p>' +
+    (done ? '<span class="score-badge">Score : ' + score + '%</span>' : '') +
+    '</div>';
+}
+function attachLessonCardHandlers(root) {
+  root.querySelectorAll('.lesson-card').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = +el.getAttribute('data-lesson');
+      if (!isLessonUnlocked(idx)) return;
+      showPage('cours');
+      openLesson(idx);
+    });
+  });
 }
 
-function formatTimeLong(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+function renderAccueilPage() {
+  const page = document.getElementById('page-accueil');
+  const total = LESSONS.length;
+  const doneCount = LESSONS.filter(l => progress.completed[l.id]).length;
+  page.innerHTML =
+    '<div class="hero">' +
+      '<div><h1>Bienvenue dans ton parcours de solfège 🎶</h1>' +
+      '<p>Apprends à reconnaître les notes grâce aux couleurs, joue-les sur un piano virtuel, et progresse leçon après leçon jusqu\'à lire la clé de Sol et la clé de Fa.</p></div>' +
+      '<div class="progress-ring-wrap"><div class="progress-ring-num">' + doneCount + ' / ' + total + '</div><div class="progress-ring-label">Leçons terminées</div></div>' +
+    '</div>' +
+    '<div class="grid grid-cols-2">' +
+      '<div class="quick-card" id="quick-cercle"><div class="emoji">🌈</div><div><h3>Cercle des notes</h3><p>Explore les 7 notes et leurs couleurs</p></div></div>' +
+      '<div class="quick-card" id="quick-piano"><div class="emoji">🎹</div><div><h3>Piano interactif</h3><p>Joue de la musique avec les touches colorées</p></div></div>' +
+    '</div>' +
+    '<div class="section-title">Tes leçons</div>' +
+    '<div class="grid grid-cols-4">' + LESSONS.map(lessonCardHtml).join('') + '</div>';
+  page.querySelector('#quick-cercle').addEventListener('click', () => showPage('cercle'));
+  page.querySelector('#quick-piano').addEventListener('click', () => showPage('piano'));
+  attachLessonCardHandlers(page);
 }
 
-function formatTimerShort(seconds) {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+function renderCerclePage() {
+  const page = document.getElementById('page-cercle');
+  page.innerHTML =
+    '<h1 class="page-title">🌈 Cercle des notes</h1>' +
+    '<p class="page-sub">Clique sur une note pour l\'écouter. Chaque note a sa propre couleur, toujours la même partout dans l\'application.</p>' +
+    '<div class="card circle-wrap">' +
+      '<div class="circle-svg-box" id="circle-box"></div>' +
+      '<div class="circle-info" id="circle-info">Clique sur une note du cercle pour l\'entendre !</div>' +
+      '<button class="btn-secondary" id="toggle-sharps">Voir les 12 notes (avec dièses)</button>' +
+      '<div class="legend">' + NOTES.map(n => '<span class="legend-item"><span class="legend-dot" style="background:' + n.color + '"></span>' + n.sf + ' <span style="color:var(--muted)">(' + n.en + ')</span></span>').join('') + '</div>' +
+    '</div>';
+  let showSharps = false;
+  function draw() {
+    buildCircleSVG(page.querySelector('#circle-box'), {
+      size: 360, showSharps: showSharps,
+      onSelect(letter, sharp) {
+        const n = NOTE_BY_LETTER[letter];
+        const label = n.sf + (sharp ? ' ♯' : '') + ' (' + n.en + (sharp ? '♯' : '') + ')';
+        const freq = noteFreq(letter, 4, sharp).toFixed(1);
+        page.querySelector('#circle-info').innerHTML = 'Tu as sélectionné <b style="color:' + n.color + '">' + label + '</b> — environ ' + freq + ' Hz';
+      }
+    });
+  }
+  draw();
+  page.querySelector('#toggle-sharps').addEventListener('click', (e) => {
+    showSharps = !showSharps;
+    e.target.textContent = showSharps ? 'Voir les 7 notes de base' : 'Voir les 12 notes (avec dièses)';
+    draw();
+  });
 }
 
-function totalAllSeconds() {
-  return state.skills.reduce((a, sk) => a + (sk.totalSeconds || 0), 0);
+function renderPianoPage() {
+  const page = document.getElementById('page-piano');
+  page.innerHTML =
+    '<h1 class="page-title">🎹 Piano interactif</h1>' +
+    '<p class="page-sub">Clique sur les touches ou joue avec ton clavier d\'ordinateur.</p>' +
+    '<div class="card piano-page-wrap">' +
+      '<div class="piano-controls">' +
+        '<span class="piano-hint">🖱️ Clique sur une touche pour jouer une note</span>' +
+        '<span class="piano-hint">⌨️ Touches A S D F G H J K L (blanches) &amp; W E T Y U O P (noires) — Z / X pour changer d\'octave</span>' +
+        '<span class="piano-hint" id="piano-octave-label">Octave clavier : ' + kbBaseOctave + '</span>' +
+      '</div>' +
+      '<div class="piano-scroll"><div id="piano-main"></div></div>' +
+    '</div>';
+  buildPiano(page.querySelector('#piano-main'), { startOctave: 3, octaves: 2 });
 }
 
-function todaySeconds() {
-  const today = new Date().toDateString();
-  return state.skills.reduce((a, sk) => {
-    return a + (sk.sessions || []).filter(s => new Date(s.date).toDateString() === today)
-      .reduce((b, s) => b + s.duration, 0);
-  }, 0);
+function renderCoursPage() {
+  const page = document.getElementById('page-cours');
+  page.innerHTML =
+    '<h1 class="page-title">📚 Cours progressifs</h1>' +
+    '<p class="page-sub">Débloque les leçons les unes après les autres, des couleurs de base jusqu\'à la lecture des clés.</p>' +
+    '<div class="grid grid-cols-4">' + LESSONS.map(lessonCardHtml).join('') + '</div>';
+  attachLessonCardHandlers(page);
 }
 
-// ═══════════════════════════════════════════════════
-//  NAVIGATION
-// ═══════════════════════════════════════════════════
+function renderProgressionPage() {
+  const page = document.getElementById('page-progression');
+  const total = LESSONS.length;
+  const doneList = LESSONS.filter(l => progress.completed[l.id]);
+  const doneCount = doneList.length;
+  const avgScore = doneCount ? Math.round(doneList.reduce((a,l) => a + (progress.scores[l.id]||0), 0) / doneCount) : 0;
+  function clefScore(clef) {
+    const l = LESSONS.find(x => x.clef === clef);
+    if (!l || !progress.completed[l.id]) return 0;
+    return progress.scores[l.id] || 0;
+  }
+  page.innerHTML =
+    '<h1 class="page-title">📈 Ta progression</h1>' +
+    '<p class="page-sub">Suis ton avancement dans le parcours.</p>' +
+    '<div class="grid grid-cols-4">' +
+      '<div class="card stat-card"><div class="num">' + doneCount + ' / ' + total + '</div><div class="lbl">Leçons terminées</div></div>' +
+      '<div class="card stat-card"><div class="num">' + avgScore + '%</div><div class="lbl">Score moyen</div></div>' +
+      '<div class="card stat-card"><div class="num">' + Math.round(100*doneCount/total) + '%</div><div class="lbl">Parcours complété</div></div>' +
+    '</div>' +
+    '<div class="section-title">Maîtrise par clé</div>' +
+    '<div class="card clef-mastery">' +
+      ['sol','fa','ut'].map(c => {
+        const pct = clefScore(c);
+        return '<div class="clef-row"><div class="clef-name">' + CLEF_NAME[c] + '</div><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div><div class="pct">' + pct + '%</div></div>';
+      }).join('') +
+    '</div>' +
+    '<div class="section-title">Réinitialiser</div>' +
+    '<div class="card"><p style="color:var(--muted);margin-bottom:1rem;font-size:.88rem;">Cela effacera toute ta progression enregistrée sur cet appareil.</p><button class="btn-secondary" id="reset-progress">🗑️ Réinitialiser ma progression</button></div>';
+  page.querySelector('#reset-progress').addEventListener('click', () => {
+    if (confirm('Réinitialiser toute ta progression ?')) {
+      progress = { completed: {}, scores: {} };
+      saveProgress(progress);
+      renderProgressionPage();
+    }
+  });
+}
 
+/* ======================= ROUTER ======================= */
+const PAGE_RENDERERS = {
+  accueil: renderAccueilPage,
+  cercle: renderCerclePage,
+  piano: renderPianoPage,
+  cours: renderCoursPage,
+  progression: renderProgressionPage,
+};
 function showPage(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === id));
   document.getElementById('page-' + id).classList.add('active');
-  const btns = document.querySelectorAll('.nav-btn');
-  const map = { dashboard: 0, skills: 1, stats: 2 };
-  btns[map[id]]?.classList.add('active');
-  if (id === 'dashboard') renderDashboard();
-  if (id === 'skills') renderSkills();
-  if (id === 'stats') renderStats();
+  if (PAGE_RENDERERS[id]) PAGE_RENDERERS[id]();
 }
-
-// ═══════════════════════════════════════════════════
-//  TIMER
-// ═══════════════════════════════════════════════════
-
-function startTimer(skillId) {
-  if (activeSkillId) stopTimer();
-  activeSkillId = skillId;
-  sessionStart = new Date();
-  elapsed = 0;
-  timerInterval = setInterval(() => {
-    elapsed++;
-    updateTimerUI();
-  }, 1000);
-  updateTimerUI();
-  renderSkills();
-  renderDashboard();
-  showToast('⏱ Chrono démarré !');
-}
-
-function stopTimer() {
-  if (!activeSkillId) return;
-  clearInterval(timerInterval);
-  const skillId = activeSkillId;
-  const dur = elapsed;
-  activeSkillId = null;
-  sessionStart = null;
-  elapsed = 0;
-  document.getElementById('active-banner').classList.remove('visible');
-  document.getElementById('header-timer').classList.remove('active');
-
-  if (dur < 5) { renderSkills(); renderDashboard(); return; }
-
-  const sk = state.skills.find(s => s.id === skillId);
-  if (sk) {
-    sk.totalSeconds = (sk.totalSeconds || 0) + dur;
-    if (!sk.sessions) sk.sessions = [];
-    sk.sessions.unshift({ date: new Date().toISOString(), duration: dur });
-    if (sk.sessions.length > 200) sk.sessions = sk.sessions.slice(0, 200);
-    saveState();
-    showToast(`✅ +${formatTime(dur)} ajouté à ${sk.name}`);
-  }
-  renderSkills();
-  renderDashboard();
-}
-
-function updateTimerUI() {
-  const sk = state.skills.find(s => s.id === activeSkillId);
-  if (!sk) return;
-  const banner = document.getElementById('active-banner');
-  banner.classList.add('visible');
-  document.getElementById('banner-icon').textContent = sk.icon;
-  document.getElementById('banner-name').textContent = sk.name;
-  document.getElementById('banner-start').textContent = sessionStart
-    ? sessionStart.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '—';
-  document.getElementById('banner-time').textContent = formatTimeLong(elapsed);
-
-  const ht = document.getElementById('header-timer');
-  ht.classList.add('active');
-  document.getElementById('header-timer-label').textContent = sk.icon + ' ' + sk.name;
-  document.getElementById('header-timer-time').textContent = formatTimerShort(elapsed);
-
-  // Update card timer live
-  const liveEl = document.getElementById('live-' + activeSkillId);
-  if (liveEl) liveEl.textContent = formatTimeLong(elapsed);
-}
-
-// ═══════════════════════════════════════════════════
-//  DASHBOARD
-// ═══════════════════════════════════════════════════
-
-function renderDashboard() {
-  const total = totalAllSeconds();
-  const today = todaySeconds();
-  const skillCount = state.skills.length;
-  const maxSk = state.skills.reduce((a, b) => (b.totalSeconds||0) > (a.totalSeconds||0) ? b : a, { totalSeconds: 0, name: '—', icon: '?' });
-
-  document.getElementById('dash-stats').innerHTML = `
-    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#8b5cf6,#06b6d4)">
-      <div class="stat-icon">⏱</div>
-      <div class="stat-label">Temps total</div>
-      <div class="stat-value" style="background:linear-gradient(135deg,#a78bfa,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
-        ${formatHoursShort(total)}</div>
-      <div class="stat-sub">${skillCount} compétence${skillCount>1?'s':''} suivie${skillCount>1?'s':''}</div>
-    </div>
-    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#10b981,#06b6d4)">
-      <div class="stat-icon">📅</div>
-      <div class="stat-label">Aujourd'hui</div>
-      <div class="stat-value" style="background:linear-gradient(135deg,#34d399,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
-        ${formatHoursShort(today)}</div>
-      <div class="stat-sub">${today > 0 ? 'Continue comme ça !' : 'Aucune session aujourd\'hui'}</div>
-    </div>
-    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#f97316,#eab308)">
-      <div class="stat-icon">🏆</div>
-      <div class="stat-label">Compétence principale</div>
-      <div class="stat-value" style="font-size:1.3rem;-webkit-text-fill-color:unset;">${maxSk.icon} ${maxSk.name === '—' ? '—' : maxSk.name}</div>
-      <div class="stat-sub">${maxSk.totalSeconds > 0 ? formatHoursShort(maxSk.totalSeconds) : 'Ajoute des compétences'}</div>
-    </div>
-    <div class="stat-card" style="--accent-color:linear-gradient(90deg,#ec4899,#8b5cf6)">
-      <div class="stat-icon">🎯</div>
-      <div class="stat-label">Vers l'expertise</div>
-      <div class="stat-value" style="background:linear-gradient(135deg,#f472b6,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
-        ${pctTo10k(total)}%</div>
-      <div class="stat-sub">des 10 000 heures globales</div>
-    </div>
-  `;
-
-  // Top skills
-  const sorted = [...state.skills].sort((a,b)=>(b.totalSeconds||0)-(a.totalSeconds||0)).slice(0,6);
-  const maxTime = sorted[0]?.totalSeconds || 1;
-  const container = document.getElementById('top-skills-list');
-  if (sorted.length === 0) {
-    container.innerHTML = '<div class="empty-state"><div class="big">🎯</div><p>Ajoute ta première compétence pour commencer !</p></div>';
-  } else {
-    container.innerHTML = sorted.map((sk, i) => {
-      const lvl = getLevel(sk.totalSeconds || 0);
-      const pct = ((sk.totalSeconds||0) / maxTime * 100).toFixed(0);
-      const rankCls = i===0?'gold':i===1?'silver':i===2?'bronze':'';
-      return `<div class="leaderboard-row">
-        <div class="lb-rank ${rankCls}">${i+1}</div>
-        <div class="lb-icon">${sk.icon}</div>
-        <div class="lb-info">
-          <div class="lb-name">${sk.name}</div>
-          <div class="lb-time">${lvl.icon} ${lvl.name} · ${formatTime(sk.totalSeconds||0)}</div>
-        </div>
-        <div class="lb-bar-wrap">
-          <div class="lb-bar-track"><div class="lb-bar-fill" style="width:${pct}%;background:${sk.color};"></div></div>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  // Recent sessions
-  const sessions = [];
-  state.skills.forEach(sk => {
-    (sk.sessions||[]).forEach(s => sessions.push({ ...s, skillName: sk.name, icon: sk.icon, color: sk.color }));
-  });
-  sessions.sort((a,b) => new Date(b.date) - new Date(a.date));
-  const recentEl = document.getElementById('recent-sessions');
-  if (sessions.length === 0) {
-    recentEl.innerHTML = '<div class="empty-state" style="padding:1.5rem"><p>Aucune session enregistrée</p></div>';
-  } else {
-    recentEl.innerHTML = sessions.slice(0,12).map(s => {
-      const d = new Date(s.date);
-      const label = isToday(d) ? `Aujourd'hui ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}` : formatDateShort(d);
-      return `<div class="session-row">
-        <div class="session-skill">
-          <div class="session-dot" style="background:${s.color}"></div>
-          <span>${s.icon} ${s.skillName}</span>
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
-          <span class="session-dur">${formatTime(s.duration)}</span>
-          <span class="session-time">${label}</span>
-        </div>
-      </div>`;
-    }).join('');
-  }
-}
-
-function formatHoursShort(seconds) {
-  const h = seconds / 3600;
-  if (h >= 1000) return (h/1000).toFixed(1) + 'k h';
-  if (h >= 1) return h.toFixed(1) + ' h';
-  const m = Math.floor(seconds / 60);
-  return m + ' min';
-}
-
-function pctTo10k(seconds) {
-  return Math.min(100, (seconds / (10000 * 3600) * 100).toFixed(2));
-}
-
-function isToday(d) {
-  return d.toDateString() === new Date().toDateString();
-}
-
-function formatDateShort(d) {
-  return d.toLocaleDateString('fr-FR', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
-}
-
-// ═══════════════════════════════════════════════════
-//  SKILLS PAGE
-// ═══════════════════════════════════════════════════
-
-function renderSkills() {
-  const q = (document.getElementById('search-input')?.value || '').toLowerCase();
-  const grid = document.getElementById('skills-grid');
-  const filtered = state.skills.filter(sk =>
-    sk.name.toLowerCase().includes(q) || (sk.category||'').toLowerCase().includes(q)
-  );
-
-  let html = filtered.map(sk => buildSkillCard(sk)).join('');
-  html += `<div class="add-skill-card" onclick="openAddModal()">
-    <div class="plus">＋</div>
-    <p>Ajouter une compétence</p>
-  </div>`;
-  grid.innerHTML = html;
-}
-
-function buildSkillCard(sk) {
-  const running = activeSkillId === sk.id;
-  const lvl = getLevel(sk.totalSeconds || 0);
-  const pct = getLevelProgress(sk.totalSeconds || 0).toFixed(1);
-  const nextLvl = LEVELS[Math.min(lvl.index + 1, LEVELS.length - 1)];
-  const hoursToNext = lvl.maxH === Infinity ? null : (lvl.maxH - (sk.totalSeconds||0)/3600).toFixed(0);
-
-  return `
-  <div class="skill-card ${running ? 'running' : ''}" id="card-${sk.id}">
-    <div class="skill-glow" style="background:${sk.color}"></div>
-    <div class="skill-header">
-      <div class="skill-icon-wrap" style="background:${sk.color}22;border:1.5px solid ${sk.color}44">${sk.icon}</div>
-      <button class="skill-menu-btn" onclick="openCtxMenu(event,'${sk.id}')">⋮</button>
-    </div>
-    <div class="skill-name">${sk.name}</div>
-    ${sk.category ? `<div class="skill-category">${sk.category}</div>` : ''}
-
-    <div class="level-badge ${lvl.cls}">${lvl.icon} ${lvl.name}</div>
-
-    <div class="skill-time-row">
-      <div class="skill-total-time" style="color:${sk.color}">${formatHoursShort(sk.totalSeconds||0)}</div>
-      <div class="skill-xp">${(((sk.totalSeconds||0)/3600)).toFixed(1)}h / ${lvl.maxH===Infinity?'∞':lvl.maxH}h</div>
-    </div>
-
-    <div class="progress-bar-wrap">
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,${sk.color},${sk.color}bb)"></div>
-      </div>
-      <div class="progress-label">
-        <span>${lvl.name}</span>
-        <span>${hoursToNext ? hoursToNext + 'h → ' + nextLvl.name : '🌟 Virtuose'}</span>
-      </div>
-    </div>
-
-    ${running ? `
-    <div style="text-align:center;margin:0.5rem 0;padding:0.5rem;background:rgba(16,185,129,0.1);border-radius:10px;border:1px solid rgba(16,185,129,0.2);">
-      <div style="font-size:0.75rem;color:#34d399;font-weight:600;margin-bottom:2px;">EN COURS</div>
-      <div id="live-${sk.id}" style="font-size:1.4rem;font-weight:900;font-variant-numeric:tabular-nums;color:#34d399;">00:00:00</div>
-    </div>` : ''}
-
-    <div class="skill-actions">
-      ${running
-        ? `<button class="btn btn-stop btn-full" onclick="stopTimer()">⏹ Arrêter</button>`
-        : `<button class="btn btn-success btn-full" onclick="startTimer('${sk.id}')">▶ Démarrer</button>`
-      }
-    </div>
-  </div>`;
-}
-
-// ═══════════════════════════════════════════════════
-//  STATISTICS PAGE
-// ═══════════════════════════════════════════════════
-
-function renderStats() {
-  if (state.skills.length === 0) return;
-
-  const sorted = [...state.skills].sort((a,b)=>(b.totalSeconds||0)-(a.totalSeconds||0));
-
-  // Donut chart
-  const donutData = {
-    labels: sorted.map(s => s.icon + ' ' + s.name),
-    datasets: [{
-      data: sorted.map(s => Math.round((s.totalSeconds||0)/60)),
-      backgroundColor: sorted.map(s => s.color + 'cc'),
-      borderColor: sorted.map(s => s.color),
-      borderWidth: 2,
-      hoverOffset: 8,
-    }]
-  };
-  if (chartDonut) chartDonut.destroy();
-  chartDonut = new Chart(document.getElementById('chart-donut'), {
-    type: 'doughnut',
-    data: donutData,
-    options: {
-      responsive: true, maintainAspectRatio: true,
-      plugins: {
-        legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 12, padding: 12, font: { size: 11 } } },
-        tooltip: { callbacks: { label: ctx => ` ${(ctx.parsed/60).toFixed(1)}h` } }
-      },
-      cutout: '65%',
-    }
-  });
-
-  // Weekly bar chart
-  const days = getLast7Days();
-  const dayLabels = days.map(d => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }));
-  const daySecs = days.map(d => {
-    const ds = d.toDateString();
-    return state.skills.reduce((a, sk) =>
-      a + (sk.sessions||[]).filter(s => new Date(s.date).toDateString() === ds)
-        .reduce((b, s) => b + s.duration, 0), 0) / 3600;
-  });
-  if (chartWeek) chartWeek.destroy();
-  chartWeek = new Chart(document.getElementById('chart-week'), {
-    type: 'bar',
-    data: {
-      labels: dayLabels,
-      datasets: [{
-        label: 'Heures',
-        data: daySecs.map(h => +h.toFixed(2)),
-        backgroundColor: daySecs.map(h => h > 0 ? 'rgba(139,92,246,0.7)' : 'rgba(255,255,255,0.05)'),
-        borderColor: daySecs.map(h => h > 0 ? '#8b5cf6' : 'transparent'),
-        borderWidth: 2, borderRadius: 6,
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } } },
-        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } },
-          title: { display: true, text: 'Heures', color: '#7c8a9e', font: { size: 11 } } }
-      }
-    }
-  });
-
-  // Level distribution
-  const lvlCounts = Array(LEVELS.length).fill(0);
-  state.skills.forEach(sk => { const l = getLevel(sk.totalSeconds||0); lvlCounts[l.index]++; });
-  if (chartLevels) chartLevels.destroy();
-  chartLevels = new Chart(document.getElementById('chart-levels'), {
-    type: 'bar',
-    data: {
-      labels: LEVELS.map(l => l.icon + ' ' + l.name),
-      datasets: [{
-        label: 'Compétences',
-        data: lvlCounts,
-        backgroundColor: ['#64748b','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#f97316','#eab308','#ef4444','#a855f7'].map(c=>c+'cc'),
-        borderColor: ['#64748b','#10b981','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#f97316','#eab308','#ef4444','#a855f7'],
-        borderWidth: 2, borderRadius: 6,
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: '#7c8a9e', font: { size: 10 }, maxRotation: 30 } },
-        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', stepSize: 1 } }
-      }
-    }
-  });
-
-  // Horizontal bar — time per skill
-  if (chartBar) chartBar.destroy();
-  chartBar = new Chart(document.getElementById('chart-bar'), {
-    type: 'bar',
-    data: {
-      labels: sorted.map(s => s.icon + ' ' + s.name),
-      datasets: [{
-        label: 'Heures',
-        data: sorted.map(s => +((s.totalSeconds||0)/3600).toFixed(2)),
-        backgroundColor: sorted.map(s => s.color + 'bb'),
-        borderColor: sorted.map(s => s.color),
-        borderWidth: 2, borderRadius: 4,
-      }]
-    },
-    options: {
-      indexAxis: 'y', responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#7c8a9e', font: { size: 11 } } },
-        y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 12 } } }
-      }
-    }
-  });
-
-  // Detail grid
-  const dg = document.getElementById('stats-detail-grid');
-  dg.innerHTML = sorted.map(sk => {
-    const lvl = getLevel(sk.totalSeconds||0);
-    const pct = getLevelProgress(sk.totalSeconds||0).toFixed(1);
-    const sessions = (sk.sessions||[]);
-    const todaySec = sessions.filter(s=>new Date(s.date).toDateString()===new Date().toDateString()).reduce((a,s)=>a+s.duration,0);
-    const weekSec = sessions.filter(s=>{const d=new Date(s.date);const now=new Date();return (now-d)<7*86400000;}).reduce((a,s)=>a+s.duration,0);
-    return `<div class="chart-card" style="border-left:3px solid ${sk.color}">
-      <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;">
-        <span style="font-size:1.8rem">${sk.icon}</span>
-        <div>
-          <div style="font-weight:700">${sk.name}</div>
-          <div class="level-badge ${lvl.cls}" style="margin:0;display:inline-flex">${lvl.icon} ${lvl.name}</div>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.75rem;">
-        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
-          <div style="font-size:0.7rem;color:var(--muted)">TOTAL</div>
-          <div style="font-weight:700;color:${sk.color}">${formatHoursShort(sk.totalSeconds||0)}</div>
-        </div>
-        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
-          <div style="font-size:0.7rem;color:var(--muted)">AUJOURD'HUI</div>
-          <div style="font-weight:700">${formatHoursShort(todaySec)}</div>
-        </div>
-        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
-          <div style="font-size:0.7rem;color:var(--muted)">CETTE SEMAINE</div>
-          <div style="font-weight:700">${formatHoursShort(weekSec)}</div>
-        </div>
-        <div style="background:rgba(255,255,255,0.04);border-radius:8px;padding:0.6rem;text-align:center;">
-          <div style="font-size:0.7rem;color:var(--muted)">SESSIONS</div>
-          <div style="font-weight:700">${sessions.length}</div>
-        </div>
-      </div>
-      <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Progression ${lvl.name} → ${LEVELS[Math.min(lvl.index+1,LEVELS.length-1)].name}</div>
-      <div class="progress-bar-track">
-        <div class="progress-bar-fill" style="width:${pct}%;background:${sk.color}"></div>
-      </div>
-      <div style="text-align:right;font-size:0.72rem;color:var(--muted);margin-top:3px">${pct}%</div>
-    </div>`;
-  }).join('');
-}
-
-function getLast7Days() {
-  const days = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    d.setHours(0,0,0,0);
-    days.push(d);
-  }
-  return days;
-}
-
-// ═══════════════════════════════════════════════════
-//  MODAL — ADD / EDIT
-// ═══════════════════════════════════════════════════
-
-function openAddModal(id) {
-  editingId = id || null;
-  const modal = document.getElementById('skill-modal');
-  document.getElementById('modal-title').textContent = id ? '✏️ Modifier la compétence' : '✨ Nouvelle Compétence';
-  document.getElementById('save-btn').textContent = id ? 'Enregistrer' : 'Créer';
-
-  if (id) {
-    const sk = state.skills.find(s => s.id === id);
-    document.getElementById('skill-name-input').value = sk.name;
-    document.getElementById('skill-cat-input').value = sk.category || '';
-    selectedColor = sk.color;
-    selectedEmoji = sk.icon;
-  } else {
-    document.getElementById('skill-name-input').value = '';
-    document.getElementById('skill-cat-input').value = '';
-    selectedColor = SKILL_COLORS[Math.floor(Math.random() * SKILL_COLORS.length)];
-    selectedEmoji = SKILL_EMOJIS[Math.floor(Math.random() * SKILL_EMOJIS.length)];
-  }
-
-  buildColorPicker();
-  buildEmojiPicker();
-  modal.classList.add('open');
-  document.getElementById('skill-name-input').focus();
-}
-
-function closeModal() {
-  document.getElementById('skill-modal').classList.remove('open');
-  editingId = null;
-}
-
-function buildColorPicker() {
-  document.getElementById('color-row').innerHTML = SKILL_COLORS.map(c => `
-    <div class="color-swatch ${c===selectedColor?'selected':''}" style="background:${c}" onclick="selectColor('${c}')"></div>
-  `).join('');
-}
-
-function buildEmojiPicker() {
-  document.getElementById('emoji-row').innerHTML = SKILL_EMOJIS.map(e => `
-    <button class="emoji-btn ${e===selectedEmoji?'selected':''}" onclick="selectEmoji('${e}')">${e}</button>
-  `).join('');
-}
-
-function selectColor(c) {
-  selectedColor = c;
-  buildColorPicker();
-}
-
-function selectEmoji(e) {
-  selectedEmoji = e;
-  buildEmojiPicker();
-}
-
-function saveSkill() {
-  const name = document.getElementById('skill-name-input').value.trim();
-  if (!name) { showToast('⚠️ Entre un nom de compétence', '#ef4444'); return; }
-
-  if (editingId) {
-    const sk = state.skills.find(s => s.id === editingId);
-    sk.name = name;
-    sk.category = document.getElementById('skill-cat-input').value.trim();
-    sk.icon = selectedEmoji;
-    sk.color = selectedColor;
-    showToast('✅ Compétence mise à jour');
-  } else {
-    state.skills.push({
-      id: crypto.randomUUID(),
-      name,
-      category: document.getElementById('skill-cat-input').value.trim(),
-      icon: selectedEmoji,
-      color: selectedColor,
-      totalSeconds: 0,
-      sessions: [],
-      createdAt: new Date().toISOString(),
-    });
-    showToast('🎉 Compétence ajoutée !');
-  }
-
-  saveState();
-  closeModal();
-  renderSkills();
-  renderDashboard();
-}
-
-// ═══════════════════════════════════════════════════
-//  CONTEXT MENU
-// ═══════════════════════════════════════════════════
-
-function openCtxMenu(event, skillId) {
-  event.stopPropagation();
-  ctxSkillId = skillId;
-  const menu = document.getElementById('ctx-menu');
-  menu.classList.add('open');
-  const rect = event.target.getBoundingClientRect();
-  menu.style.top = (rect.bottom + 8 + window.scrollY) + 'px';
-  menu.style.left = Math.min(rect.left, window.innerWidth - 170) + 'px';
-}
-
-function ctxAction(action) {
-  const menu = document.getElementById('ctx-menu');
-  menu.classList.remove('open');
-  if (!ctxSkillId) return;
-  if (action === 'edit') { openAddModal(ctxSkillId); }
-  if (action === 'delete') { deleteSkill(ctxSkillId); }
-  if (action === 'detail') { showPage('stats'); }
-  ctxSkillId = null;
-}
-
-function deleteSkill(id) {
-  if (activeSkillId === id) stopTimer();
-  const sk = state.skills.find(s => s.id === id);
-  state.skills = state.skills.filter(s => s.id !== id);
-  saveState();
-  renderSkills();
-  renderDashboard();
-  showToast(`🗑 ${sk?.name} supprimé`);
-}
-
-document.addEventListener('click', e => {
-  const menu = document.getElementById('ctx-menu');
-  if (!menu.contains(e.target)) menu.classList.remove('open');
+document.getElementById('nav').addEventListener('click', (e) => {
+  const btn = e.target.closest('.nav-btn');
+  if (btn) showPage(btn.getAttribute('data-page'));
 });
 
-// ═══════════════════════════════════════════════════
-//  TOAST
-// ═══════════════════════════════════════════════════
-
-let toastTimer;
-function showToast(msg, color) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.style.borderColor = color || 'rgba(255,255,255,0.08)';
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
-}
-
-// ═══════════════════════════════════════════════════
-//  KEYBOARD SHORTCUTS
-// ═══════════════════════════════════════════════════
-
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeModal();
-    document.getElementById('ctx-menu').classList.remove('open');
-  }
-  if (e.key === 'Enter' && document.getElementById('skill-modal').classList.contains('open')) {
-    if (document.activeElement !== document.querySelector('.btn-ghost')) saveSkill();
-  }
-});
-
-// Modal close on overlay click
-document.getElementById('skill-modal').addEventListener('click', e => {
-  if (e.target === document.getElementById('skill-modal')) closeModal();
-});
-
-// ═══════════════════════════════════════════════════
-//  INIT — add demo data if empty
-// ═══════════════════════════════════════════════════
-
-function initDemo() {
-  if (state.skills.length > 0) return;
-  const demo = [
-    { name: 'Guitare', cat: 'Musique', icon: '🎸', color: '#8b5cf6', hours: 142 },
-    { name: 'Python', cat: 'Tech', icon: '💻', color: '#06b6d4', hours: 380 },
-    { name: 'Dessin', cat: 'Art', icon: '🎨', color: '#ec4899', hours: 67 },
-    { name: 'Japonais', cat: 'Langues', icon: '🌐', color: '#f97316', hours: 23 },
-  ];
-  demo.forEach(d => {
-    const totalSec = d.hours * 3600;
-    const sessions = [];
-    let remaining = totalSec;
-    for (let i = 0; i < 20 && remaining > 0; i++) {
-      const dur = Math.min(remaining, Math.floor(Math.random() * 5400 + 1800));
-      const date = new Date();
-      date.setDate(date.getDate() - Math.floor(Math.random() * 90));
-      sessions.push({ date: date.toISOString(), duration: dur });
-      remaining -= dur;
-    }
-    state.skills.push({
-      id: crypto.randomUUID(),
-      name: d.name, category: d.cat,
-      icon: d.icon, color: d.color,
-      totalSeconds: totalSec,
-      sessions,
-      createdAt: new Date(Date.now() - 90*86400000).toISOString()
-    });
-  });
-  saveState();
-}
-
-// ═══════════════════════════════════════════════════
-//  BOOT
-// ═══════════════════════════════════════════════════
-
-initDemo();
-renderDashboard();
-renderSkills();
-
-// Restore timer if there was an active session (page reload recovery)
-// For simplicity we reset timer on reload.
-
-// Responsive grid fix
-window.addEventListener('resize', () => {
-  const db = document.querySelector('.dash-bottom');
-  if (db) db.style.gridTemplateColumns = window.innerWidth < 700 ? '1fr' : '1fr 1fr';
-});
-if (window.innerWidth < 700) {
-  const db = document.querySelector('.dash-bottom');
-  if (db) db.style.gridTemplateColumns = '1fr';
-}
+showPage('accueil');
 </script>
 </body>
 </html>
