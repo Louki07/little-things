@@ -152,7 +152,12 @@
   .note-arc-label { pointer-events:none; transition: opacity .15s; }
   .note-node:hover .note-arc { opacity: 1; filter: brightness(1.18); }
   .note-node.sel .note-arc { opacity: 1; filter: brightness(1.15) drop-shadow(0 0 10px rgba(255,255,255,.65)); }
-  #circle-center-note { transition: fill .15s; }
+  .note-node.note-dim .note-arc { opacity: .25; }
+  .note-node.note-dim .note-arc-label { opacity: .5; }
+  .note-node.note-correct .note-arc { opacity: 1; filter: brightness(1.15) drop-shadow(0 0 16px rgba(74,222,128,.9)); }
+  .note-node.note-wrong .note-arc { opacity: .3; filter: none; }
+  .circle-center-note { transition: fill .15s; }
+  .ring-answer { margin: 0 auto 1rem; }
   .legend { display:flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
   .legend-item { display:flex; align-items:center; gap:.4rem; font-size:.82rem; background:var(--surface); border:1px solid var(--border); padding:.35rem .7rem; border-radius:999px; }
   .legend-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink:0; }
@@ -202,15 +207,6 @@
   .staff-box { display:flex; justify-content:center; overflow-x:auto; padding: .5rem 0 1rem; }
   .quiz-prompt { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; text-align:center; }
   .answer-row { display:flex; flex-wrap: wrap; gap: .6rem; justify-content:center; margin-bottom: 1rem; }
-  .note-choice {
-    --kc: #888; background: var(--kc); color: #14121c; border: none; border-radius: 12px;
-    padding: .7rem 1.1rem; font-weight: 800; font-size: .9rem; cursor: pointer;
-    transition: transform .1s, filter .1s; min-width: 64px;
-  }
-  .note-choice:hover:not(:disabled) { transform: translateY(-2px); }
-  .note-choice:disabled { cursor: default; }
-  .note-choice.correct { outline: 3px solid #fff; }
-  .note-choice.wrong { opacity: .4; }
   .mc-choice {
     background: var(--surface2); border: 1px solid var(--border); color: var(--text);
     border-radius: 12px; padding: .7rem 1.1rem; font-weight: 700; font-size: .88rem; cursor: pointer;
@@ -227,6 +223,26 @@
   .recap { text-align:center; padding: 2rem 1rem; }
   .recap .score { font-size: 3rem; font-weight: 800; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
   .recap .recap-actions { display:flex; gap: .8rem; justify-content:center; margin-top: 1.5rem; flex-wrap: wrap; }
+
+  /* ——— Partitions (lecture) ——— */
+  .clef-picker, .level-picker { display:flex; gap: 1rem; flex-wrap: wrap; }
+  .clef-btn, .level-btn {
+    flex: 1; min-width: 150px; background: var(--surface2); border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.3rem 1rem; color: var(--text); cursor: pointer; transition: all .15s;
+    display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center;
+  }
+  .clef-btn:hover:not(.locked), .level-btn:hover { background: rgba(255,255,255,.14); transform: translateY(-2px); }
+  .clef-btn.locked { opacity: .45; cursor: not-allowed; }
+  .clef-btn .clef-glyph { font-size: 2.3rem; font-family: serif; }
+  .clef-btn .clef-name { font-weight: 700; }
+  .clef-btn .lock-hint { font-size: .72rem; color: var(--muted); font-weight: 500; }
+  .level-btn .level-num { font-weight: 800; font-size: 1.02rem; }
+  .level-btn .level-range { font-size: .78rem; color: var(--muted); }
+  .level-btn .level-best { font-size: .76rem; color: #fbbf24; font-weight: 700; }
+  .drill-stats { display: flex; justify-content: center; gap: 2.2rem; margin-bottom: 1.2rem; }
+  .drill-stat { text-align: center; }
+  .drill-stat .num { font-size: 1.5rem; font-weight: 800; }
+  .drill-stat .lbl { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 
   /* ——— Progress page ——— */
   .stat-card { text-align:center; padding: 1.4rem; }
@@ -256,6 +272,7 @@
       <button class="nav-btn" data-page="accueil">Accueil</button>
       <button class="nav-btn" data-page="cercle">Cercle des notes</button>
       <button class="nav-btn" data-page="piano">Piano</button>
+      <button class="nav-btn" data-page="partitions">Partitions</button>
       <button class="nav-btn" data-page="cours">Cours</button>
       <button class="nav-btn" data-page="progression">Progression</button>
     </nav>
@@ -265,6 +282,7 @@
     <section class="page" id="page-accueil"></section>
     <section class="page" id="page-cercle"></section>
     <section class="page" id="page-piano"></section>
+    <section class="page" id="page-partitions"></section>
     <section class="page" id="page-cours"></section>
     <section class="page" id="page-progression"></section>
   </main>
@@ -462,6 +480,7 @@ function buildCircleSVG(container, opts) {
   const size = opts.size || 380;
   const showSharps = !!opts.showSharps;
   const onSelect = opts.onSelect || function(){};
+  const pool = opts.pool || null; // optional array of letters to keep highlighted, others dimmed
   const items = showSharps ? chromaticList() : NOTES.map(n => ({ en: n.en, sharp: false, color: n.color, label: n.sf }));
   const n = items.length;
   const cx = size/2, cy = size/2;
@@ -478,34 +497,50 @@ function buildCircleSVG(container, opts) {
     const midA = (startA + endA) / 2;
     const d = arcPath(cx, cy, ringR, startA, endA);
     const lp = polarToCartesian(cx, cy, ringR, midA);
-    svg += '<g class="note-node" data-letter="' + it.en + '" data-sharp="' + (it.sharp?1:0) + '">' +
+    const dim = pool && !pool.includes(it.en);
+    svg += '<g class="note-node' + (dim ? ' note-dim' : '') + '" data-letter="' + it.en + '" data-sharp="' + (it.sharp?1:0) + '">' +
       '<path d="' + d + '" fill="none" stroke="' + it.color + '" stroke-width="' + thickness + '" stroke-linecap="round" class="note-arc"/>' +
       '<text x="' + lp.x + '" y="' + lp.y + '" text-anchor="middle" dominant-baseline="middle" fill="' + contrastColor(it.color) + '" font-size="' + fontSize + '" font-weight="700" class="note-arc-label">' + it.label + '</text>' +
       '</g>';
   });
   svg += '<g text-anchor="middle">' +
-    '<text x="' + cx + '" y="' + (cy - size*0.02) + '" font-size="' + (size*0.078) + '" font-weight="800" fill="#e7ecf5" id="circle-center-note">🎵</text>' +
-    '<text x="' + cx + '" y="' + (cy + size*0.06) + '" font-size="' + (size*0.032) + '" fill="#8a93a6" id="circle-center-sub">Touche une note</text>' +
+    '<text x="' + cx + '" y="' + (cy - size*0.02) + '" font-size="' + (size*0.078) + '" font-weight="800" fill="#e7ecf5" class="circle-center-note">🎵</text>' +
+    '<text x="' + cx + '" y="' + (cy + size*0.06) + '" font-size="' + (size*0.032) + '" fill="#8a93a6" class="circle-center-sub">Touche une note</text>' +
     '</g>';
   svg += '</svg>';
   container.innerHTML = svg;
+
+  let locked = false;
+  const api = {
+    lock() { locked = true; },
+    getNode(letter, sharp) {
+      return container.querySelector('.note-node[data-letter="' + letter + '"][data-sharp="' + (sharp ? 1 : 0) + '"]');
+    },
+    setCenter(mainText, subText, color) {
+      const cn = container.querySelector('.circle-center-note');
+      const cs = container.querySelector('.circle-center-sub');
+      cn.textContent = mainText;
+      if (color) cn.setAttribute('fill', color);
+      cs.textContent = subText;
+    }
+  };
+
   container.querySelectorAll('.note-node').forEach(g => {
     g.style.cursor = 'pointer';
     g.addEventListener('click', () => {
+      if (locked) return;
       const letter = g.getAttribute('data-letter');
       const sharp = g.getAttribute('data-sharp') === '1';
       playTone(noteFreq(letter, 4, sharp));
       container.querySelectorAll('.note-node').forEach(x => x.classList.remove('sel'));
       g.classList.add('sel');
       const nt = NOTE_BY_LETTER[letter];
-      const centerNote = container.querySelector('#circle-center-note');
-      const centerSub = container.querySelector('#circle-center-sub');
-      centerNote.textContent = nt.sf + (sharp ? '♯' : '');
-      centerNote.setAttribute('fill', nt.color);
-      centerSub.textContent = nt.en + (sharp ? '♯' : '') + ' · ' + noteFreq(letter, 4, sharp).toFixed(1) + ' Hz';
-      onSelect(letter, sharp);
+      api.setCenter(nt.sf + (sharp ? '♯' : ''), nt.en + (sharp ? '♯' : '') + ' · ' + noteFreq(letter, 4, sharp).toFixed(1) + ' Hz', nt.color);
+      onSelect(letter, sharp, g, api);
     });
   });
+
+  return api;
 }
 
 /* ======================= PORTÉE (SVG) ======================= */
@@ -567,9 +602,13 @@ const STORAGE_KEY = 'solfege-progress-v1';
 function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const p = JSON.parse(raw);
+      p.bestStreak = p.bestStreak || {};
+      return p;
+    }
   } catch (e) {}
-  return { completed: {}, scores: {} };
+  return { completed: {}, scores: {}, bestStreak: {} };
 }
 function saveProgress(p) { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); }
 let progress = loadProgress();
@@ -581,28 +620,30 @@ function infoStep(html) {
     body.querySelector('.continue-btn').addEventListener('click', () => next());
   }};
 }
-function listenIdentifyStep(letter) {
+function listenIdentifyStep(letter, pool) {
   return { quiz: true, render(body, next) {
-    body.innerHTML = '<div class="quiz-prompt">🔊 Écoute la note et clique sur la bonne couleur</div>' +
+    body.innerHTML = '<div class="quiz-prompt">🔊 Écoute la note et touche la bonne couleur sur le cercle</div>' +
       '<button class="btn-secondary replay-btn">▶️ Rejouer le son</button>' +
-      '<div class="answer-row"></div><div class="feedback"></div>';
-    const row = body.querySelector('.answer-row');
+      '<div class="circle-svg-box ring-answer"></div><div class="feedback"></div>';
     let answered = false;
-    shuffle(NOTES.slice()).forEach(n => {
-      const b = document.createElement('button');
-      b.className = 'note-choice';
-      b.style.setProperty('--kc', n.color);
-      b.style.color = contrastColor(n.color);
-      b.textContent = n.sf;
-      b.addEventListener('click', () => {
+    buildCircleSVG(body.querySelector('.ring-answer'), {
+      size: 300, showSharps: false, pool: pool || null,
+      onSelect(l, sharp, g, api) {
         if (answered) return; answered = true;
-        const correct = n.en === letter;
-        b.classList.add(correct ? 'correct' : 'wrong');
+        api.lock();
+        const correct = l === letter;
+        if (correct) {
+          g.classList.add('note-correct');
+          api.setCenter('✅', NOTE_BY_LETTER[letter].sf, '#4ade80');
+        } else {
+          g.classList.add('note-wrong');
+          const good = api.getNode(letter, false);
+          if (good) good.classList.add('note-correct');
+          api.setCenter('❌', 'C\'était ' + NOTE_BY_LETTER[letter].sf, '#f87171');
+        }
         body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[letter].sf + '</span>');
-        Array.from(row.children).forEach(c => c.disabled = true);
         setTimeout(() => next(correct), 900);
-      });
-      row.appendChild(b);
+      }
     });
     body.querySelector('.replay-btn').addEventListener('click', () => playTone(noteFreq(letter, 4, false)));
     playTone(noteFreq(letter, 4, false));
@@ -628,28 +669,30 @@ function pianoFindStep(letter) {
     }});
   }};
 }
-function staffIdentifyStep(note, clef) {
+function staffIdentifyStep(note, clef, pool) {
   return { quiz: true, render(body, next) {
     const staff = buildStaffSVG({ clef: clef, notes: [{ letter: note.letter, octave: note.octave, color: noteColor(note.letter, false) }] });
     body.innerHTML = '<div class="quiz-prompt">🎼 Quelle est cette note ? (' + CLEF_NAME[clef] + ')</div>' +
-      '<div class="staff-box">' + staff + '</div><div class="answer-row"></div><div class="feedback"></div>';
-    const row = body.querySelector('.answer-row');
+      '<div class="staff-box">' + staff + '</div><div class="circle-svg-box ring-answer"></div><div class="feedback"></div>';
     let answered = false;
-    shuffle(NOTES.slice()).forEach(n => {
-      const b = document.createElement('button');
-      b.className = 'note-choice';
-      b.style.setProperty('--kc', n.color);
-      b.style.color = contrastColor(n.color);
-      b.textContent = n.sf;
-      b.addEventListener('click', () => {
+    buildCircleSVG(body.querySelector('.ring-answer'), {
+      size: 300, showSharps: false, pool: pool || null,
+      onSelect(l, sharp, g, api) {
         if (answered) return; answered = true;
-        const correct = n.en === note.letter;
-        b.classList.add(correct ? 'correct' : 'wrong');
+        api.lock();
+        const correct = l === note.letter;
+        if (correct) {
+          g.classList.add('note-correct');
+          api.setCenter('✅', NOTE_BY_LETTER[note.letter].sf, '#4ade80');
+        } else {
+          g.classList.add('note-wrong');
+          const good = api.getNode(note.letter, false);
+          if (good) good.classList.add('note-correct');
+          api.setCenter('❌', 'C\'était ' + NOTE_BY_LETTER[note.letter].sf, '#f87171');
+        }
         body.querySelector('.feedback').innerHTML = correct ? '<span class="ok">✅ Bravo !</span>' : ('<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[note.letter].sf + '</span>');
-        Array.from(row.children).forEach(c => c.disabled = true);
         setTimeout(() => next(correct), 900);
-      });
-      row.appendChild(b);
+      }
     });
   }};
 }
@@ -676,28 +719,60 @@ function multipleChoiceStep(promptHtml, options, correctIndex) {
 }
 
 /* ======================= DÉFINITION DES LEÇONS ======================= */
-function legendHtml() {
-  return '<div class="swatch-row">' + NOTES.map(n =>
+function legendHtml(letters) {
+  const list = letters ? NOTES.filter(n => letters.includes(n.en)) : NOTES;
+  return '<div class="swatch-row">' + list.map(n =>
     '<span class="swatch"><span class="dot" style="background:' + n.color + '"></span>' + n.sf + ' (' + n.en + ')</span>'
   ).join('') + '</div>';
 }
-const POOL_SOL = ['C4','D4','E4','F4','G4','A4','B4','C5','D5','E5','F5','G5'].map(s => ({ letter: s[0], octave: +s[1] }));
-const POOL_FA  = ['C3','D3','E3','F3','G3','A3','B3','C4','D4','E4','F4','G4'].map(s => ({ letter: s[0], octave: +s[1] }));
-const POOL_UT  = ['F3','G3','A3','B3','C4','D4','E4','F4','G4'].map(s => ({ letter: s[0], octave: +s[1] }));
+function N(list) { return list.map(s => ({ letter: s[0], octave: +s[1] })); }
+function tierLetters(tierNotes) { return Array.from(new Set(tierNotes.map(n => n.letter))); }
+
+// Chaque clé est apprise par paliers progressifs : d'abord les notes proches
+// de la ligne de repère, puis le reste de l'octave, puis les notes en lignes
+// supplémentaires.
+const SOL_TIERS = [
+  N(['E4','F4','G4','A4']),
+  N(['C4','D4','B4','C5']),
+  N(['D5','E5','F5','G5']),
+];
+const FA_TIERS = [
+  N(['D3','E3','F3','G3']),
+  N(['C3','A3','B3','C4']),
+  N(['D4','E4','F4','G4']),
+];
+const UT_TIERS = [
+  N(['A3','B3','C4','D4']),
+  N(['F3','G3','E4','F4','G4']),
+];
+const POOL_SOL = [].concat(...SOL_TIERS);
+const POOL_FA = [].concat(...FA_TIERS);
+const POOL_UT = [].concat(...UT_TIERS);
 
 const LESSONS = [
   {
     id: 'couleurs', icon: '🎨', title: 'Les 7 notes et leurs couleurs',
-    summary: "Découvre Do Ré Mi Fa Sol La Si et leur couleur.",
+    summary: 'Découvre Do Ré Mi Fa Sol La Si, trois par trois.',
     steps() {
-      return [
-        infoStep(
-          '<p>En musique, il existe <b>7 notes</b> : <b>Do, Ré, Mi, Fa, Sol, La, Si</b>. Après Si, on revient à Do, une octave plus haut.</p>' +
-          '<p>Dans cette application, chaque note a sa propre couleur pour t\'aider à les reconnaître partout : sur le cercle, sur le piano et sur la portée.</p>' +
-          '<h3>La légende des couleurs</h3>' + legendHtml()
-        ),
-        ...shuffle(NOTES.slice()).map(n => listenIdentifyStep(n.en)),
+      const groups = [['C','D','E'], ['F','G'], ['A','B']];
+      const groupIntros = [
+        '<p>On commence petit à petit avec <b>3 notes</b> : <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b>, <b style="color:' + NOTE_BY_LETTER.D.color + '">Ré</b> et <b style="color:' + NOTE_BY_LETTER.E.color + '">Mi</b>. Écoute bien et associe chaque son à sa couleur.</p>',
+        '<p>Ajoutons deux notes de plus : <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b> et <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>.</p>',
+        '<p>Et voici les deux dernières : <b style="color:' + NOTE_BY_LETTER.A.color + '">La</b> et <b style="color:' + NOTE_BY_LETTER.B.color + '">Si</b>. Tu connais maintenant les 7 notes !</p>',
       ];
+      const quizCounts = [3, 3, 4];
+      const s = [infoStep(
+        '<p>En musique, il existe <b>7 notes</b> : <b>Do, Ré, Mi, Fa, Sol, La, Si</b>. Après Si, on revient à Do, une octave plus haut.</p>' +
+        '<p>Dans cette application, chaque note a sa propre couleur pour t\'aider à les reconnaître partout : sur le cercle, sur le piano et sur la portée.</p>'
+      )];
+      let cumulative = [];
+      groups.forEach((grp, i) => {
+        cumulative = cumulative.concat(grp);
+        s.push(infoStep(groupIntros[i] + legendHtml(cumulative)));
+        const pool = cumulative.length < 7 ? cumulative.slice() : null;
+        pick(cumulative, quizCounts[i]).forEach(letter => s.push(listenIdentifyStep(letter, pool)));
+      });
+      return s;
     }
   },
   {
@@ -707,10 +782,12 @@ const LESSONS = [
       return [
         infoStep(
           '<p>Le piano est composé de touches blanches et de touches noires. Les touches noires sont regroupées par <b>2 puis 3</b>.</p>' +
-          '<p>Astuce : la note <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> est toujours la touche blanche juste avant un groupe de <b>2 touches noires</b>.</p>' +
-          '<p>Essaie de retrouver les notes suivantes sur le clavier !</p>'
+          '<p>Astuce : la note <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> est toujours la touche blanche juste avant un groupe de <b>2 touches noires</b>.</p>'
         ),
-        ...pick(NOTES.map(n => n.en), 6).map(l => pianoFindStep(l)),
+        infoStep('<p>Commence par bien repérer le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> et ses voisines immédiates.</p>'),
+        ...pick(['C','C','D','E'], 4).map(l => pianoFindStep(l)),
+        infoStep('<p>Maintenant, retrouve le reste des notes sur le clavier.</p>'),
+        ...shuffle(['F','G','A','B']).map(l => pianoFindStep(l)),
       ];
     }
   },
@@ -735,44 +812,64 @@ const LESSONS = [
   },
   {
     id: 'cle-sol', icon: '🔑', title: 'La clé de Sol', clef: 'sol',
-    summary: 'Apprends à lire les notes en clé de Sol (voix aiguës, main droite).',
+    summary: 'Apprends à lire les notes en clé de Sol, étape par étape.',
     steps() {
-      return [
-        infoStep(
-          '<p>La <b>clé de Sol</b> 𝄞 est la clé la plus utilisée : violon, flûte, main droite du piano, voix aiguës…</p>' +
-          '<p>Elle s\'enroule autour de la 2<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>.</p>' +
-          '<p>À toi de reconnaître les notes maintenant !</p>'
-        ),
-        ...pick(POOL_SOL, 8).map(n => staffIdentifyStep(n, 'sol')),
+      const tierIntros = [
+        '<p>Commence tout près de la ligne de repère : la <b>2<sup>e</sup> ligne</b> en partant du bas représente toujours <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>. Repère les notes juste autour d\'elle.</p>',
+        '<p>Élargissons un peu : voici les notes qui complètent la première octave, du <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu jusqu\'au Do suivant.</p>',
+        '<p>Pour finir, des notes plus aiguës qui utilisent des <b>lignes supplémentaires</b> au-dessus de la portée.</p>',
       ];
+      const s = [infoStep(
+        '<p>La <b>clé de Sol</b> 𝄞 est la clé la plus utilisée : violon, flûte, main droite du piano, voix aiguës…</p>' +
+        '<p>Elle s\'enroule autour de la 2<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.G.color + '">Sol</b>. On va apprendre à la lire par petites étapes.</p>'
+      )];
+      SOL_TIERS.forEach((tier, i) => {
+        s.push(infoStep(tierIntros[i]));
+        const pool = tierLetters(tier);
+        shuffle(tier.slice()).forEach(n => s.push(staffIdentifyStep(n, 'sol', pool)));
+      });
+      return s;
     }
   },
   {
     id: 'cle-fa', icon: '🗝️', title: 'La clé de Fa', clef: 'fa',
-    summary: 'Apprends à lire les notes en clé de Fa (voix graves, main gauche).',
+    summary: 'Apprends à lire les notes en clé de Fa, étape par étape.',
     steps() {
-      return [
-        infoStep(
-          '<p>La <b>clé de Fa</b> 𝄢 sert pour les sons graves : violoncelle, basse, main gauche du piano, voix graves…</p>' +
-          '<p>Ses deux points encadrent la 4<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b>.</p>' +
-          '<p>À toi de reconnaître les notes maintenant !</p>'
-        ),
-        ...pick(POOL_FA, 8).map(n => staffIdentifyStep(n, 'fa')),
+      const tierIntros = [
+        '<p>Commence tout près de la ligne de repère : la <b>4<sup>e</sup> ligne</b> en partant du bas représente toujours <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b>. Repère les notes juste autour d\'elle.</p>',
+        '<p>Élargissons à toute l\'octave, jusqu\'au <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu, juste au-dessus de la portée.</p>',
+        '<p>Pour finir, des notes plus aiguës, encore au-dessus, avec plusieurs lignes supplémentaires.</p>',
       ];
+      const s = [infoStep(
+        '<p>La <b>clé de Fa</b> 𝄢 sert pour les sons graves : violoncelle, basse, main gauche du piano, voix graves…</p>' +
+        '<p>Ses deux points encadrent la 4<sup>e</sup> ligne en partant du bas, qui représente toujours la note <b style="color:' + NOTE_BY_LETTER.F.color + '">Fa</b>. On va apprendre à la lire par petites étapes.</p>'
+      )];
+      FA_TIERS.forEach((tier, i) => {
+        s.push(infoStep(tierIntros[i]));
+        const pool = tierLetters(tier);
+        shuffle(tier.slice()).forEach(n => s.push(staffIdentifyStep(n, 'fa', pool)));
+      });
+      return s;
     }
   },
   {
     id: 'cle-ut', icon: '✨', title: "La clé d'Ut (bonus)", clef: 'ut',
     summary: "La clé de l'alto, centrée sur le Do du milieu.",
     steps() {
-      return [
-        infoStep(
-          '<p>La <b>clé d\'Ut</b> 𝄡 est utilisée par l\'alto et parfois le violoncelle ou le basson.</p>' +
-          '<p>Son centre pointe toujours vers le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu (Do4), placé sur la 3<sup>e</sup> ligne.</p>' +
-          '<p>C\'est une leçon bonus pour les curieux !</p>'
-        ),
-        ...pick(POOL_UT, 6).map(n => staffIdentifyStep(n, 'ut')),
+      const tierIntros = [
+        '<p>Commence par les notes centrales, tout près du <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu, posé sur la 3<sup>e</sup> ligne.</p>',
+        '<p>Élargissons vers des notes un peu plus graves et un peu plus aiguës.</p>',
       ];
+      const s = [infoStep(
+        '<p>La <b>clé d\'Ut</b> 𝄡 est utilisée par l\'alto et parfois le violoncelle ou le basson.</p>' +
+        '<p>Son centre pointe toujours vers le <b style="color:' + NOTE_BY_LETTER.C.color + '">Do</b> du milieu (Do4), placé sur la 3<sup>e</sup> ligne. C\'est une leçon bonus pour les curieux !</p>'
+      )];
+      UT_TIERS.forEach((tier, i) => {
+        s.push(infoStep(tierIntros[i]));
+        const pool = tierLetters(tier);
+        shuffle(tier.slice()).forEach(n => s.push(staffIdentifyStep(n, 'ut', pool)));
+      });
+      return s;
     }
   },
   {
@@ -910,17 +1007,19 @@ function renderAccueilPage() {
   page.innerHTML =
     '<div class="hero">' +
       '<div><h1>Bienvenue dans ton parcours de solfège 🎶</h1>' +
-      '<p>Apprends à reconnaître les notes grâce aux couleurs, joue-les sur un piano virtuel, et progresse leçon après leçon jusqu\'à lire la clé de Sol et la clé de Fa.</p></div>' +
+      '<p>Apprends à reconnaître les notes grâce aux couleurs, joue-les sur un piano virtuel, et progresse leçon après leçon jusqu\'à lire la clé de Sol, la clé de Fa et la clé d\'Ut.</p></div>' +
       '<div class="progress-ring-wrap"><div class="progress-ring-num">' + doneCount + ' / ' + total + '</div><div class="progress-ring-label">Leçons terminées</div></div>' +
     '</div>' +
     '<div class="grid grid-cols-2">' +
       '<div class="quick-card" id="quick-cercle"><div class="emoji">🌈</div><div><h3>Cercle des notes</h3><p>Explore les 7 notes et leurs couleurs</p></div></div>' +
       '<div class="quick-card" id="quick-piano"><div class="emoji">🎹</div><div><h3>Piano interactif</h3><p>Joue de la musique avec les touches colorées</p></div></div>' +
+      '<div class="quick-card" id="quick-partitions"><div class="emoji">🎼</div><div><h3>Lecture de partitions</h3><p>Entraîne-toi à lire les notes, clé par clé</p></div></div>' +
     '</div>' +
     '<div class="section-title">Tes leçons</div>' +
     '<div class="grid grid-cols-4">' + LESSONS.map(lessonCardHtml).join('') + '</div>';
   page.querySelector('#quick-cercle').addEventListener('click', () => showPage('cercle'));
   page.querySelector('#quick-piano').addEventListener('click', () => showPage('piano'));
+  page.querySelector('#quick-partitions').addEventListener('click', () => showPage('partitions'));
   attachLessonCardHandlers(page);
 }
 
@@ -965,6 +1064,124 @@ function renderPianoPage() {
   buildPiano(page.querySelector('#piano-main'), { startOctave: 3, octaves: 2 });
 }
 
+/* ======================= LECTURE DE PARTITIONS (entraînement libre) ======================= */
+const PRACTICE_TIERS = { sol: SOL_TIERS, fa: FA_TIERS, ut: UT_TIERS };
+const PRACTICE_CLEF_LESSON = { sol: 'cle-sol', fa: 'cle-fa', ut: 'cle-ut' };
+function isClefUnlocked(clef) { return !!progress.completed[PRACTICE_CLEF_LESSON[clef]]; }
+function practicePoolForLevel(clef, level) { return [].concat(...PRACTICE_TIERS[clef].slice(0, level)); }
+
+function renderPartitionsPage() {
+  const page = document.getElementById('page-partitions');
+  let clef = null, level = null, current = null;
+  let streak = 0, correctCount = 0, totalCount = 0;
+
+  function renderClefSelect() {
+    page.innerHTML =
+      '<h1 class="page-title">🎼 Lecture de partitions</h1>' +
+      '<p class="page-sub">Entraîne-toi à lire les notes sur la portée, dans la clé et au niveau de ton choix.</p>' +
+      '<div class="card">' +
+        '<div class="section-title" style="margin-top:0">Choisis une clé</div>' +
+        '<div class="clef-picker">' + ['sol','fa','ut'].map(c => {
+          const unlocked = isClefUnlocked(c);
+          return '<button class="clef-btn' + (unlocked ? '' : ' locked') + '" data-clef="' + c + '">' +
+            '<span class="clef-glyph">' + CLEF_GLYPH[c] + '</span>' +
+            '<span class="clef-name">' + CLEF_NAME[c] + '</span>' +
+            (unlocked ? '' : '<span class="lock-hint">🔒 Termine la leçon "' + CLEF_NAME[c] + '"</span>') +
+          '</button>';
+        }).join('') + '</div>' +
+      '</div>';
+    page.querySelectorAll('.clef-btn:not(.locked)').forEach(btn => {
+      btn.addEventListener('click', () => { clef = btn.getAttribute('data-clef'); renderLevelSelect(); });
+    });
+  }
+
+  function renderLevelSelect() {
+    const tiers = PRACTICE_TIERS[clef];
+    page.innerHTML =
+      '<div class="lesson-header">' +
+        '<div><h1 class="page-title">🎼 ' + CLEF_NAME[clef] + '</h1><p class="page-sub">Choisis un niveau de difficulté.</p></div>' +
+        '<button class="btn-secondary" id="back-clef">← Changer de clé</button>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="level-picker">' + tiers.map((t, i) => {
+          const lvl = i + 1;
+          const best = progress.bestStreak[clef + '-' + lvl] || 0;
+          return '<button class="level-btn" data-level="' + lvl + '">' +
+            '<div class="level-num">Niveau ' + lvl + '</div>' +
+            '<div class="level-range">' + practicePoolForLevel(clef, lvl).length + ' notes</div>' +
+            (best ? '<div class="level-best">🔥 Record : ' + best + '</div>' : '') +
+          '</button>';
+        }).join('') + '</div>' +
+      '</div>';
+    page.querySelector('#back-clef').addEventListener('click', renderClefSelect);
+    page.querySelectorAll('.level-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        level = +btn.getAttribute('data-level');
+        streak = 0; correctCount = 0; totalCount = 0;
+        current = pickNextNote();
+        renderDrill();
+      });
+    });
+  }
+
+  function pickNextNote() {
+    const pool = practicePoolForLevel(clef, level);
+    let candidates = pool;
+    if (current && pool.length > 1) candidates = pool.filter(n => !(n.letter === current.letter && n.octave === current.octave));
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+
+  function renderDrill() {
+    const pool = practicePoolForLevel(clef, level);
+    const poolLetters = tierLetters(pool);
+    const staff = buildStaffSVG({ clef: clef, notes: [{ letter: current.letter, octave: current.octave, color: noteColor(current.letter, false) }] });
+    page.innerHTML =
+      '<div class="lesson-header">' +
+        '<div><h1 class="page-title">🎼 ' + CLEF_NAME[clef] + ' — Niveau ' + level + '</h1><p class="page-sub">Identifie la note affichée sur la portée.</p></div>' +
+        '<button class="btn-secondary" id="back-level">← Changer de niveau</button>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="drill-stats">' +
+          '<div class="drill-stat"><div class="num">' + streak + '</div><div class="lbl">Série</div></div>' +
+          '<div class="drill-stat"><div class="num">' + (progress.bestStreak[clef + '-' + level] || 0) + '</div><div class="lbl">Record</div></div>' +
+          '<div class="drill-stat"><div class="num">' + (totalCount ? Math.round(100 * correctCount / totalCount) : 100) + '%</div><div class="lbl">Précision</div></div>' +
+        '</div>' +
+        '<div class="staff-box">' + staff + '</div>' +
+        '<div class="circle-svg-box ring-answer"></div>' +
+        '<div class="feedback" id="drill-feedback"></div>' +
+      '</div>';
+    page.querySelector('#back-level').addEventListener('click', renderLevelSelect);
+    let answered = false;
+    buildCircleSVG(page.querySelector('.ring-answer'), {
+      size: 300, showSharps: false, pool: poolLetters,
+      onSelect(letter, sharp, g, api) {
+        if (answered) return; answered = true;
+        api.lock();
+        totalCount++;
+        const correct = letter === current.letter;
+        if (correct) {
+          correctCount++; streak++;
+          g.classList.add('note-correct');
+          const key = clef + '-' + level;
+          if (streak > (progress.bestStreak[key] || 0)) { progress.bestStreak[key] = streak; saveProgress(progress); }
+          api.setCenter('✅', NOTE_BY_LETTER[current.letter].sf, '#4ade80');
+          page.querySelector('#drill-feedback').innerHTML = '<span class="ok">✅ Bravo !</span>';
+        } else {
+          streak = 0;
+          g.classList.add('note-wrong');
+          const good = api.getNode(current.letter, false);
+          if (good) good.classList.add('note-correct');
+          api.setCenter('❌', 'C\'était ' + NOTE_BY_LETTER[current.letter].sf, '#f87171');
+          page.querySelector('#drill-feedback').innerHTML = '<span class="ko">❌ C\'était ' + NOTE_BY_LETTER[current.letter].sf + '</span>';
+        }
+        setTimeout(() => { current = pickNextNote(); renderDrill(); }, 900);
+      }
+    });
+  }
+
+  renderClefSelect();
+}
+
 function renderCoursPage() {
   const page = document.getElementById('page-cours');
   page.innerHTML =
@@ -1004,7 +1221,7 @@ function renderProgressionPage() {
     '<div class="card"><p style="color:var(--muted);margin-bottom:1rem;font-size:.88rem;">Cela effacera toute ta progression enregistrée sur cet appareil.</p><button class="btn-secondary" id="reset-progress">🗑️ Réinitialiser ma progression</button></div>';
   page.querySelector('#reset-progress').addEventListener('click', () => {
     if (confirm('Réinitialiser toute ta progression ?')) {
-      progress = { completed: {}, scores: {} };
+      progress = { completed: {}, scores: {}, bestStreak: {} };
       saveProgress(progress);
       renderProgressionPage();
     }
@@ -1016,6 +1233,7 @@ const PAGE_RENDERERS = {
   accueil: renderAccueilPage,
   cercle: renderCerclePage,
   piano: renderPianoPage,
+  partitions: renderPartitionsPage,
   cours: renderCoursPage,
   progression: renderProgressionPage,
 };
