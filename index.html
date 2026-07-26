@@ -144,14 +144,15 @@
 
   /* ——— Circle page ——— */
   .circle-wrap { display:flex; flex-direction: column; align-items:center; gap: 1.25rem; }
-  .circle-svg-box { display:flex; justify-content:center; }
-  .note-node circle { transition: stroke .15s, filter .15s; }
-  .note-node:hover circle { stroke: #fff; }
-  .note-node.sel circle { stroke:#fff; stroke-width:4; filter: drop-shadow(0 0 12px rgba(255,255,255,.7)); }
-  .circle-info {
-    min-height: 64px; text-align:center; font-size: .95rem; color: var(--muted);
+  .circle-svg-box {
+    display:flex; justify-content:center; position: relative;
+    filter: drop-shadow(0 10px 30px rgba(0,0,0,.35));
   }
-  .circle-info b { color: var(--text); }
+  .note-arc { transition: filter .15s, opacity .15s; opacity: .92; }
+  .note-arc-label { pointer-events:none; transition: opacity .15s; }
+  .note-node:hover .note-arc { opacity: 1; filter: brightness(1.18); }
+  .note-node.sel .note-arc { opacity: 1; filter: brightness(1.15) drop-shadow(0 0 10px rgba(255,255,255,.65)); }
+  #circle-center-note { transition: fill .15s; }
   .legend { display:flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
   .legend-item { display:flex; align-items:center; gap:.4rem; font-size:.82rem; background:var(--surface); border:1px solid var(--border); padding:.35rem .7rem; border-radius:999px; }
   .legend-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink:0; }
@@ -445,29 +446,47 @@ function updatePianoOctaveLabel() {
   if (lbl) lbl.textContent = 'Octave clavier : ' + kbBaseOctave;
 }
 
-/* ======================= CERCLE DES NOTES ======================= */
+/* ======================= CERCLE DES NOTES (anneau en segments) ======================= */
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = (angleDeg - 90) * Math.PI / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+function arcPath(cx, cy, r, startAngle, endAngle) {
+  const start = polarToCartesian(cx, cy, r, startAngle);
+  const end = polarToCartesian(cx, cy, r, endAngle);
+  const largeArc = (endAngle - startAngle) > 180 ? 1 : 0;
+  return 'M ' + start.x + ' ' + start.y + ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 ' + end.x + ' ' + end.y;
+}
 function buildCircleSVG(container, opts) {
   opts = opts || {};
-  const size = opts.size || 340;
+  const size = opts.size || 380;
   const showSharps = !!opts.showSharps;
   const onSelect = opts.onSelect || function(){};
   const items = showSharps ? chromaticList() : NOTES.map(n => ({ en: n.en, sharp: false, color: n.color, label: n.sf }));
-  const cx = size/2, cy = size/2, r = size * 0.36;
-  const rr = items.length > 7 ? size*0.065 : size*0.09;
-  const fs = items.length > 7 ? size*0.032 : size*0.044;
+  const n = items.length;
+  const cx = size/2, cy = size/2;
+  const ringR = size * 0.335;
+  const thickness = n > 7 ? size * 0.07 : size * 0.14;
+  const gapDeg = n > 7 ? 9 : 20;
+  const segAngle = (360 / n) - gapDeg;
+  const fontSize = n > 7 ? size * 0.028 : size * 0.046;
 
   let svg = '<svg viewBox="0 0 ' + size + ' ' + size + '" width="' + size + '" height="' + size + '">';
-  svg += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + rr + 8) + '" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>';
   items.forEach((it, i) => {
-    const angle = -90 + i * (360 / items.length);
-    const rad = angle * Math.PI / 180;
-    const x = cx + r * Math.cos(rad);
-    const y = cy + r * Math.sin(rad);
-    svg += '<g class="note-node" data-letter="' + it.en + '" data-sharp="' + (it.sharp?1:0) + '" transform="translate(' + x + ',' + y + ')">' +
-      '<circle r="' + rr + '" fill="' + it.color + '" stroke="rgba(255,255,255,.5)" stroke-width="2"/>' +
-      '<text text-anchor="middle" dy="' + (fs*0.35) + '" fill="' + contrastColor(it.color) + '" font-size="' + fs + '" font-weight="700">' + it.label + '</text>' +
+    const startA = i * (360 / n) + gapDeg / 2;
+    const endA = startA + segAngle;
+    const midA = (startA + endA) / 2;
+    const d = arcPath(cx, cy, ringR, startA, endA);
+    const lp = polarToCartesian(cx, cy, ringR, midA);
+    svg += '<g class="note-node" data-letter="' + it.en + '" data-sharp="' + (it.sharp?1:0) + '">' +
+      '<path d="' + d + '" fill="none" stroke="' + it.color + '" stroke-width="' + thickness + '" stroke-linecap="round" class="note-arc"/>' +
+      '<text x="' + lp.x + '" y="' + lp.y + '" text-anchor="middle" dominant-baseline="middle" fill="' + contrastColor(it.color) + '" font-size="' + fontSize + '" font-weight="700" class="note-arc-label">' + it.label + '</text>' +
       '</g>';
   });
+  svg += '<g text-anchor="middle">' +
+    '<text x="' + cx + '" y="' + (cy - size*0.02) + '" font-size="' + (size*0.078) + '" font-weight="800" fill="#e7ecf5" id="circle-center-note">🎵</text>' +
+    '<text x="' + cx + '" y="' + (cy + size*0.06) + '" font-size="' + (size*0.032) + '" fill="#8a93a6" id="circle-center-sub">Touche une note</text>' +
+    '</g>';
   svg += '</svg>';
   container.innerHTML = svg;
   container.querySelectorAll('.note-node').forEach(g => {
@@ -476,8 +495,14 @@ function buildCircleSVG(container, opts) {
       const letter = g.getAttribute('data-letter');
       const sharp = g.getAttribute('data-sharp') === '1';
       playTone(noteFreq(letter, 4, sharp));
-      container.querySelectorAll('.note-node').forEach(n => n.classList.remove('sel'));
+      container.querySelectorAll('.note-node').forEach(x => x.classList.remove('sel'));
       g.classList.add('sel');
+      const nt = NOTE_BY_LETTER[letter];
+      const centerNote = container.querySelector('#circle-center-note');
+      const centerSub = container.querySelector('#circle-center-sub');
+      centerNote.textContent = nt.sf + (sharp ? '♯' : '');
+      centerNote.setAttribute('fill', nt.color);
+      centerSub.textContent = nt.en + (sharp ? '♯' : '') + ' · ' + noteFreq(letter, 4, sharp).toFixed(1) + ' Hz';
       onSelect(letter, sharp);
     });
   });
@@ -906,20 +931,14 @@ function renderCerclePage() {
     '<p class="page-sub">Clique sur une note pour l\'écouter. Chaque note a sa propre couleur, toujours la même partout dans l\'application.</p>' +
     '<div class="card circle-wrap">' +
       '<div class="circle-svg-box" id="circle-box"></div>' +
-      '<div class="circle-info" id="circle-info">Clique sur une note du cercle pour l\'entendre !</div>' +
       '<button class="btn-secondary" id="toggle-sharps">Voir les 12 notes (avec dièses)</button>' +
       '<div class="legend">' + NOTES.map(n => '<span class="legend-item"><span class="legend-dot" style="background:' + n.color + '"></span>' + n.sf + ' <span style="color:var(--muted)">(' + n.en + ')</span></span>').join('') + '</div>' +
     '</div>';
   let showSharps = false;
   function draw() {
     buildCircleSVG(page.querySelector('#circle-box'), {
-      size: 360, showSharps: showSharps,
-      onSelect(letter, sharp) {
-        const n = NOTE_BY_LETTER[letter];
-        const label = n.sf + (sharp ? ' ♯' : '') + ' (' + n.en + (sharp ? '♯' : '') + ')';
-        const freq = noteFreq(letter, 4, sharp).toFixed(1);
-        page.querySelector('#circle-info').innerHTML = 'Tu as sélectionné <b style="color:' + n.color + '">' + label + '</b> — environ ' + freq + ' Hz';
-      }
+      size: 380, showSharps: showSharps,
+      onSelect() {}
     });
   }
   draw();
